@@ -10,6 +10,7 @@ An MCP server that tells when and where garbage trucks come in Taiwan. It runs o
 - Contact a real service from a test. While developing, fetch a file once, keep it outside the project and work from that.
 - Pass for a browser, work around a block, or ask more often than `src/data/files.ts` and `src/live.ts` do.
 - Say anything about taiwan-garbage-truck-map that isn't known. Without its work this program couldn't exist.
+- List it anywhere (the MCP registry, Glama) until the maintainer of taiwan-garbage-truck-map knows about it: an entry can't be erased.
 - Tell anyone to run `npx tw-garbage-mcp-app`: the name on npm isn't ours.
 
 ## How it's built
@@ -41,11 +42,6 @@ Code from taiwan-garbage-truck-map is named in `THIRD_PARTY.md`. Add to it when 
 `docs/data.md` says where it's from, what it can't tell and what was seen. `docs/measured.md` has times and sizes: measure again before keeping it another way.
 
 Days are Taiwan's, and Taiwan has no summer time. A time of 24:10 belongs to the day before. A day in a stop's name counts more than the day in the data.
-
-## To be found
-
-- `server.json` is the entry in the official MCP registry, which other lists copy. The job `registry` in the release workflow sends it at each release (GitHub's sign-in, no token). It leads only to the README: the program isn't on npm, and an address in it would look like a hosted server.
-- `glama.json` lets the owner claim the Glama listing.
 
 ## Work
 
