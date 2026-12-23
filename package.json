@@ -1,6 +1,6 @@
 {
   "name": "tw-garbage-mcp-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "MCP server for garbage trucks (垃圾車) in Taiwan: ask Claude, ChatGPT or another AI assistant when and where the truck comes near an address, in all 22 cities and counties, with live trucks in New Taipei and Taichung. Runs on your own computer or your own Cloudflare Worker.",
   "keywords": [

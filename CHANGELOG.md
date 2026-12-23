@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.1.0...tw-garbage-mcp-app-v0.2.0) (2026-12-23)
+
+
+### Features
+
+* show at once that a pressed button's answer is on its way ([#2](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/2)) ([3012ab7](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/3012ab7c3ba779969ccc09dcc57082655df9c03f))
+
 ## 0.1.0 (2026-12-23)
 
 
