@@ -1,7 +1,7 @@
 /** What assistants meet: OAuth, the tools, and the same answers as from a person's own computer. */
 import { describe, expect, test } from "vitest";
 import type { FakeHosts } from "../emulator/hosts.ts";
-import { NEW_TAIPEI, PUBLISHED } from "../emulator/hosts.ts";
+import { NEW_TAIPEI, PUBLISHED, TAICHUNG } from "../emulator/hosts.ts";
 import { truckIn } from "../emulator/samples.ts";
 import { call, computer } from "../support/computer.ts";
 import { field, PIN, server } from "../support/server.ts";
@@ -156,6 +156,27 @@ describe("the same as on a person's own computer", () => {
     expect(await ask("宜蘭縣三星鄉範例五路口")).toContain("left alone until");
     expect(await ask("基隆市中山區範例路1號")).toContain("17:35-17:36");
     expect(at.hosts.asked).toEqual(["data-meta", "keelung", "yilan"]);
+  });
+
+  test("a live service that never answers costs one wait of 6 seconds, and the questions after it none, also when Cloudflare has ended the server", async () => {
+    const at = await server();
+    const { access_token } = await at.connect();
+    let answer = (): void => undefined;
+    at.hosts.instead = () => new Promise((done) => (answer = () => done(undefined)));
+    const ask = async () => call(await at.assistant(access_token), "trucks_now", { city: "taichung" });
+    const start = performance.now();
+    const [first, meanwhile] = await Promise.all([ask(), ask()]);
+    const waited = performance.now() - start;
+    expect(first).toMatch(/didn't answer\..+ It's asked again after \d\d:\d\d\.$/);
+    // One wait and not two, on a slow computer too
+    expect(waited).toBeGreaterThan(5_500);
+    expect(waited).toBeLessThan(11_500);
+    const again = await ask();
+    await at.evict();
+    // From what's kept. test/live.test.ts has the 15 minutes
+    expect([meanwhile, again, await ask()]).toEqual([first, first, first]);
+    expect(at.hosts.asked).toEqual([TAICHUNG]);
+    answer();
   });
 
   test("a file that comes after the server has ended is fetched again only when someone asks", async () => {
