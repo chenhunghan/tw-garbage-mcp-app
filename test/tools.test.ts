@@ -1,0 +1,196 @@
+/** What the tools answer, with the clock where the test wants it. */
+import { describe, expect, test } from "vitest";
+import { Answers, type Where } from "../src/answers.ts";
+import { Files } from "../src/data/files.ts";
+import { send } from "../src/data/send.ts";
+import { Live } from "../src/live.ts";
+import { NEW_TAIPEI, TAICHUNG } from "./emulator/hosts.ts";
+import { truckIn } from "./emulator/samples.ts";
+import { fakeHosts, memory } from "./support/setup.ts";
+
+async function setup(moment = "2026-12-24T18:45") {
+  const hosts = await fakeHosts();
+  const clock = { now: Date.parse(`${moment}:00+08:00`) };
+  const { kept, database } = memory(() => clock.now);
+  const answers = new Answers(new Files(kept, database, send, (run) => run()), new Live(kept, send));
+  return { hosts, clock, answers, near: (place: string, more: Where & { limit?: number; what?: "recycling" | "garbage" } = {}) => answers.near({ place, ...more }) };
+}
+
+describe("when the truck comes", () => {
+  test("a place that two trucks come to, with today, the next time, and what each takes", async () => {
+    const { near } = await setup("2026-12-24T12:00");
+    expect(await near("新北市板橋區範例路一段188巷11弄62號")).toBe(`Now it's Thu 24 Dec 2026 12:00 in Taiwan.
+
+"範例路一段188巷11弄62號", 新北市 "板橋區 樣本里"
+- 13:50, route "220901 甲路線下午": garbage and food scraps Mon Tue Thu Fri Sat, recycling Mon Thu. Next: today 13:50, in 110 min (garbage, recycling and food scraps).
+- 18:50, route "220902 甲路線晚上": garbage, recycling and food scraps Mon Tue Thu Fri Sat. Next: today 18:50.
+
+These times are the plan, not where the truck is. Holidays and typhoons change them, and the city announces that.
+
+Data: 新北市's open data through garbage.yukai.dev, compared with the city's on Mon 21 Dec 2026, last changed Mon 14 Dec 2026.`);
+  });
+
+  test("the truck of the route, when the plan has it there around now", async () => {
+    const { hosts, clock, near } = await setup();
+    hosts.trucks[NEW_TAIPEI] = [truckIn("new-taipei", { at: clock.now - 130_000, lat: 25.0191, lng: 121.464 })];
+    const text = await near("板橋區範例路一段188巷11弄62號");
+    expect(text).toContain("Today's time has passed. Next: tomorrow, Fri 25 Dec, 13:50 (garbage and food scraps).\n- 18:50");
+    expect(text).toMatch(/Next: today 18:50, in 5 min\.\n  Live: "XXX-0001" reported 2 min ago near "新北市板橋區範例路一段100號", about 340 m from this stop in a straight line\. That's at or near its stop "範例路一段100號", where the plan has it at 18:40\./);
+    // One old report is as good as none
+    clock.now += 10 * 60_000;
+    expect(await near("板橋區範例路一段188巷11弄62號")).toContain("Live: no truck on this route has reported in the last 10 minutes. That doesn't mean that it won't come.");
+  });
+
+  test("nothing is asked of the live service when no truck is due", async () => {
+    const { hosts, near } = await setup("2026-12-24T10:00");
+    await near("板橋區範例路一段188巷口");
+    await near("台中市中區範例路一段143號");
+    expect(hosts.asked).not.toContain(NEW_TAIPEI);
+    expect(hosts.asked).not.toContain(TAICHUNG);
+  });
+
+  test("the plan is still told when the live service doesn't answer", async () => {
+    const { hosts, near } = await setup("2026-12-24T15:20");
+    hosts.instead = (h) => (h.host === TAICHUNG ? "hang up" : undefined);
+    const text = await near("台中市中區範例路一段143號");
+    expect(text).toContain("- 15:25, route \"900-XX\": garbage Mon Tue Thu Fri Sat, recycling Mon Thu Sat. Next: today 15:25, in 5 min (garbage and recycling).");
+    expect(text).toContain("No live positions: 台中市's service didn't answer. It may answer only inside Taiwan: it didn't from abroad when this program was made. It's asked again after 15:35.");
+    expect(text).toContain("only the first time for garbage and the first for recycling are in the data");
+  });
+
+  test("an answer to another address than the one asked for says so, the nearest number first", async () => {
+    const { near } = await setup();
+    const text = await near("新北市板橋區範例路一段110號");
+    expect(text).toContain('Nothing in the data is written like "新北市板橋區範例路一段110號". These were found with "板橋區 範例路1段", so check that it\'s the right place. The nearest house numbers come first.');
+    expect(text.indexOf("100號")).toBeLessThan(text.indexOf("188巷口"));
+    expect(await near("新北市板橋區範例路一段110號", { limit: 1 })).toContain("2 more places not shown.");
+  });
+
+  test("Taipei and Kaohsiung: the days are a rule, and it's said", async () => {
+    const { near } = await setup("2026-12-23T12:00");
+    expect(await near("台北市士林區範例北路一段8號前")).toMatch(/- 16:30-16:40, route "範例-2 第1車": .+ Mon Tue Thu Fri Sat\. Not today\. Next: tomorrow, Thu 24 Dec, 16:30\.[^]+Taipei's data has no weekdays\. The days here are the citywide rule: no collection on Wednesday and Sunday\.[^]+There are no live positions for 台北市/);
+    expect(await near("高雄市三民區範例三路23號")).toMatch(/garbage Mon Tue Thu Fri Sat\. Not today\.[^]+has one time for a place, so other rounds can be missing\. It has nothing about recycling or food scraps\. Positions were looked up/);
+    expect(await near("高雄市三民區範例三路23號", { what: "recycling" })).toContain("The stops there have no days for recycling.");
+  });
+
+  test("after midnight", async () => {
+    const { clock, near } = await setup("2026-12-26T22:00");
+    const place = "台北市士林區樣品路16號對面";
+    expect(await near(place)).toContain("- 00:11-00:13 after midnight, route \"範例-2 第3車\": garbage, recycling and food scraps the night after Mon Tue Thu Fri Sat. Next: tonight after midnight, Sun 27 Dec, 00:11.");
+    clock.now += 131 * 60_000;
+    expect(await near(place)).toContain("Next: the plan has it there now, until 00:13.");
+  });
+
+  test("a time or a day that can't be known isn't made up", async () => {
+    const { near } = await setup("2026-12-24T12:00");
+    expect(await near("宜蘭縣三星鄉範例五路265巷143號")).toContain("The time 00:00 doesn't fit the rest of its route, so it's a gap or a slip in the data. The real time isn't known.");
+    expect(await near("嘉義市中央路309號")).toContain("the data doesn't say if it's the night before or after the day it names. No next date is worked out.");
+    expect(await near("台北市山坡路61巷30號")).toContain("Its name has days or exceptions of its own: go by those, not by the days here.");
+    expect(await near("新北市坪林區樣品街7號")).toContain("The stops there have no days for");
+    for (const text of [await near("宜蘭縣三星鄉範例五路265巷143號"), await near("嘉義市中央路309號")]) expect(text).not.toContain("Next:");
+  });
+
+  test("by coordinates, in every city around, the nearest first", async () => {
+    const { hosts, answers } = await setup();
+    hosts.files["new-taipei-trash-collection-points"] = hosts.files["new-taipei-trash-collection-points"]!.replace("121.7100", "121.5262").replace("24.9370", "25.0950").replace('"garbageDays":""', '"garbageDays":"3"');
+    const text = await answers.near({ latitude: 25.095, longitude: 121.5251 });
+    expect([...text.matchAll(/^"(.+?)".* (about .+) away$/gm)].map((m) => [m[1], m[2]])).toEqual([["範例北路1段8號前", "about 10 m"], ["樣品街7號", "about 110 m"], ["範例北路1段40號", "about 130 m"]]);
+    expect(await answers.near({ latitude: 25.1, longitude: 121.5251, radius: 100 })).toContain("No stop is within 100 m. This is the nearest.\n\n\"範例北路1段40號\"");
+    await expect(answers.near({ latitude: 25.1 })).rejects.toThrow("both latitude and longitude");
+    await expect(answers.near({ latitude: 23, longitude: 119 })).rejects.toThrow("isn't near any stop in Taiwan");
+  });
+
+  test("one city that can't be had doesn't hide the others", async () => {
+    const { hosts, answers } = await setup();
+    delete hosts.files["new-taipei-trash-collection-points"];
+    expect(await answers.near({ latitude: 25.095, longitude: 121.5251 })).toMatch(/新北市 is missing here: The stops come from[^]+"範例北路1段8號前"/);
+  });
+
+  test("asks back when it isn't clear where", async () => {
+    const { hosts, near } = await setup();
+    for (const [place, said] of [["範例路5號", "Which city or county"], ["中山區範例路", "That can be in 台北市 and 基隆市."], ["新竹範例路", "That can be in 新竹市 and 新竹縣."], ["板橋區", 'That\'s all of "板橋區"'], ["", "Give a place"]] as const) await expect(near(place), place).rejects.toThrow(said);
+    expect(hosts.heard).toEqual([]);
+    expect(await near("新北市三峽區範例路")).toContain('The data has no stops at all in "三峽區", 新北市. That doesn\'t mean that no truck comes there');
+    expect(await near("新北市板橋區無此路")).toContain('No stop was found in 新北市 for "板橋區 無此路"');
+  });
+
+  test("an old copy says that it's old", async () => {
+    const { hosts, clock, near } = await setup();
+    await near("基隆市中山區範例路1號");
+    clock.now += 72 * 3_600_000;
+    hosts.instead = () => "hang up";
+    expect(await near("基隆市中山區範例路1號")).toContain("compared with the city's on Mon 21 Dec 2026, last changed Mon 14 Dec 2026. It may be out of date. The stops come from garbage.yukai.dev. It didn't answer. It's asked again in an hour.");
+  });
+});
+
+describe("a route", () => {
+  test("in the order the truck comes, with its live position", async () => {
+    const { hosts, clock, answers } = await setup();
+    hosts.trucks[NEW_TAIPEI] = [truckIn("new-taipei", { at: clock.now, lat: 25.02, lng: 121.466 })];
+    expect(await answers.route({ city: "new-taipei", route: "220902" })).toMatch(/Route "220902 甲路線晚上", 新北市 "板橋區", today, Thu 24 Dec: 3 stops\.\n\nLive: "XXX-0001" reported less than a minute ago near ".+"\. That's at or near its stop "範例路一段188巷口", where the plan has it at 18:47\.\n\nCollected: garbage, recycling and food scraps\.\n\n18:40 "範例路一段100號"\n18:47 "範例路一段188巷口"\n18:50 "範例路一段188巷11弄62號"\n/);
+  });
+
+  test("with several runs a day, on the day asked for", async () => {
+    const { answers } = await setup();
+    const on = async (day: "Wed" | "Fri", after?: string) => /stops?[^\n]*\.\n\n([^]+?)\n\nThese/.exec(await answers.route({ city: "taichung", route: "900-xx", day, ...(after && { after }) }))?.[1];
+    expect(await on("Wed")).toBe('Collected: recycling.\n\n07:00 "範例路一段143號"');
+    expect(await on("Fri")).toBe('Collected: garbage.\n\n15:25 "範例路一段143號"\n15:35 "範例路一段81號"\n19:05-19:10 "樣品路二段9號"');
+    expect(await on("Fri", "16:00")).toBe('Collected: garbage.\n\n19:05-19:10 "樣品路二段9號"');
+    expect(await answers.route({ city: "taichung", route: "900-XX", day: "Fri", after: "16:00" })).toContain("on Fri 25 Dec: 3 stops, 1 of them from 16:00 on.");
+    expect(await answers.route({ city: "taichung", route: "900-XX", day: "Sun" })).toContain("on Sun 27 Dec: no collection on that day.");
+  });
+
+  test("what differs from the rest is said at the stop, and a time that can't be right is left out", async () => {
+    const { answers } = await setup();
+    expect(await answers.route({ city: "taichung", route: "900-XX", day: "Mon" })).toContain('Collected, where nothing else is said: garbage and recycling.\n\n15:25 "範例路一段143號"\n15:35 "範例路一段81號"\n19:05-19:10 "樣品路二段9號" (garbage)');
+    expect(await answers.route({ city: "yilan", route: "範例區(周四)" })).toContain('2 stops.\n\nCollected: garbage and recycling.\n\n16:00 "範例五路口"\n16:15 "範例五路300號"\n\nLeft out, because their time in the data can\'t be right: "範例五路265巷143號".');
+  });
+
+  test("asks back when several have the name, or none", async () => {
+    const { answers } = await setup();
+    await expect(answers.route({ city: "new-taipei", route: "甲路線晚上" })).rejects.toThrow('2 routes are like "甲路線晚上". Which one? "220902 甲路線晚上", "242901 甲路線晚上"');
+    expect(await answers.route({ city: "new-taipei", route: "甲路線晚上", district: "新莊區" })).toContain('Route "242901 甲路線晚上"');
+    await expect(answers.route({ city: "new-taipei", route: "丙路線" })).rejects.toThrow("新北市 has no route like");
+  });
+});
+
+describe("trucks right now", () => {
+  test("only those that reported lately, with the stop they're at", async () => {
+    const { hosts, clock, answers } = await setup();
+    expect(await answers.trucks({ city: "new-taipei" })).toContain("No truck in 新北市 has reported a position in the last 10 minutes.");
+    clock.now += 60_000;
+    hosts.trucks[NEW_TAIPEI] = [
+      truckIn("new-taipei", { at: clock.now - 60_000, lat: 25.019, lng: 121.464 }),
+      truckIn("new-taipei", { at: clock.now - 11 * 60_000, car: "XXX-0002", lat: 25.019, lng: 121.464 }),
+      truckIn("new-taipei", { at: clock.now, car: "XXX-0003", line: "999999", lat: 25.035, lng: 121.45, near: "新北市新莊區樣品街5號" }),
+    ];
+    const text = await answers.trucks({ city: "new-taipei" });
+    expect(text).toContain('2 trucks in 新北市 reported a position in the last 10 minutes.\n\n- "XXX-0003" reported less than a minute ago near "新北市新莊區樣品街5號", on a route that isn\'t in the plan.\n- "XXX-0001" reported 1 min ago near "新北市板橋區範例路一段100號", route "220902 甲路線晚上", "板橋區". That\'s at or near its stop "範例路一段100號", where the plan has it at 18:40.');
+    expect(await answers.trucks({ city: "new-taipei", district: "新莊區" })).toContain('1 truck in 新北市 reported a position in the last 10 minutes for "新莊區".');
+    expect(await answers.trucks({ city: "new-taipei", route: "甲路線" })).toContain("1 truck");
+  });
+});
+
+describe("Taipei's sites and bins", () => {
+  test("sites near a road, open or not, with the city's own note", async () => {
+    const { answers } = await setup();
+    const text = await answers.dropoff({ what: "sites", place: "士林區範例北路一段8號", limit: 2 });
+    expect(text).toContain('Places where people in Taipei can bring their waste themselves, the nearest first. Distances are from the truck stop "範例北路1段8號前", "士林區".\n\n- "範例", "臺北市士林區範例北路1段211之3號", about 240 m away: open now until 22:00. Takes garbage, recycling and food scraps. The city\'s note: "周三、周日開放時間為06：00~16：00，其餘開放時間為06：00~22：00". Phone "(02)00000001"');
+    expect(text).toContain("closed now, opens tomorrow 08:00. Takes garbage.");
+    expect(text).toContain("2 more not shown.");
+    expect(await answers.dropoff({ what: "sites", place: "中山區", openOnly: true })).toContain("None of Taipei's drop-off sites there is open now");
+    expect(await answers.dropoff({ what: "sites", place: "中山區" })).toContain("its hours aren't understood, see the note. Takes");
+  });
+
+  test("bins near a position", async () => {
+    const { answers } = await setup();
+    expect(await answers.dropoff({ what: "bins", latitude: 25.095, longitude: 121.525 })).toContain('- "範例北路1段180號對面", "士林區", about 20 m away\n- "範例捷運站", "士林區", about 250 m away ("7處")');
+  });
+
+  test("only in Taipei", async () => {
+    const { answers } = await setup();
+    await expect(answers.dropoff({ what: "sites", place: "新北市板橋區範例路" })).rejects.toThrow("isn't in Taipei");
+    await expect(answers.dropoff({ what: "sites" })).rejects.toThrow("Give a place in Taipei");
+    await expect(answers.dropoff({ what: "sites", place: "無此路" })).rejects.toThrow("wasn't found in Taipei");
+  });
+});
