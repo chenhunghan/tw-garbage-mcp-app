@@ -97,7 +97,7 @@ export class Files {
       dates = this.dates(kind);
     }
     const now = about.changed !== undefined && about.changed === dates?.changed ? dates : about;
-    return { value: this.value(kind, about), checked: date(now.checked) ?? about.got, ...(date(now.changed) !== undefined && { changed: date(now.changed) }), ...(problem && { old: problem }) };
+    return { value: this.value(kind, about), checked: date(now.checked) ?? date(about.checked) ?? about.got, ...(date(now.changed) !== undefined && { changed: date(now.changed) }), ...(problem && { old: problem }) };
   }
 
   private isNew = (about: About, dates: Dates | undefined): boolean => (about.changed !== undefined && dates?.changed !== undefined ? about.changed === dates.changed : dates !== undefined && this.kept.now() - about.got < DAY);
@@ -153,7 +153,7 @@ export class Files {
     // A cache on the way can still have the file from before: then it's asked for again tomorrow
     const before = date(headers["last-modified"]) !== undefined && date(dates?.changed) !== undefined && date(headers["last-modified"])! < date(dates?.changed)!;
     // Without a date from the list, nobody knows more than when the file was made
-    const about: About = { checked: headers["last-modified"], ...(before ? {} : dates), got };
+    const about: About = { ...(!before && dates), checked: (before ? undefined : dates?.checked) ?? headers["last-modified"], got };
     this.db.run("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", kind.name, JSON.stringify(about), gzipSync(body));
   }
 

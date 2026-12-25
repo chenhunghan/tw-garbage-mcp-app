@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
 import { openKept } from "../src/local/files.ts";
 import { call, computer } from "./support/computer.ts";
@@ -81,6 +82,22 @@ describe("the command", () => {
     // And it shares what it has with the next one
     expect(await call(await pc.assistant(), "when", { place: PLACE })).toContain("17:35-17:36");
     expect(pc.hosts.asked).toEqual(["data-meta", "keelung", "data-meta", "yilan", "keelung"]);
+  });
+
+  test("reset waits for an assistant that's fetching, so nothing is written after it", async () => {
+    const pc = await computer();
+    const client = await pc.assistant();
+    let answer = (): void => undefined;
+    pc.hosts.instead = ({ path }) => (path.includes("keelung") ? new Promise((done) => (answer = () => done(undefined))) : undefined);
+    const asked = call(client, "when", { place: PLACE });
+    await until("the file to be asked for", () => pc.hosts.asked.includes("keelung"));
+    const reset = pc.run(["reset"]);
+    // Long enough for a reset that doesn't wait
+    await Promise.race([reset, delay(1500)]);
+    answer();
+    expect(await asked).toContain("17:35-17:36");
+    expect(await reset).toMatchObject({ code: 0 });
+    expect(onDisk(pc.folder)).not.toContain("keelung");
   });
 
   test("an unknown word explains what there is, and touches nothing", async () => {

@@ -85,6 +85,15 @@ describe("a city's file", () => {
     expect(asked(hosts)).toEqual(["data-meta", "keelung"]);
   });
 
+  test("has its own date when the list says only when it changed", async () => {
+    const { hosts, clock, files } = await setup();
+    hosts.dates["keelung"] = { updatedAt: "2026-12-14T02:09:14Z" };
+    for (let i = 0; i < 2; i++) {
+      expect(await files.get(kind("keelung"))).toMatchObject({ checked: Date.parse(hosts.modified), changed: Date.parse("2026-12-14T02:09:14Z") });
+      clock.now += 25 * HOUR;
+    }
+  });
+
   test("that is still the one from before isn't taken for the new one", async () => {
     const { hosts, clock, files } = await setup();
     // A cache on the way: the dates are new already, the file isn't

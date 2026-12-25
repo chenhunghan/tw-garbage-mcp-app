@@ -272,6 +272,17 @@ describe("a route", () => {
     expect(await other.answers.route({ city: "tainan", route: "A", district: "南區" })).toMatch(/"南區", "北區", today, Thu 24 Dec: 3 stops\.\n[^]+"北路1號"/);
   });
 
+  test("in Taipei the data can't tell if the next district has another route of that name, so that's said", async () => {
+    const { hosts, answers } = await setup();
+    const data = JSON.parse(hosts.files["trash-collection-points"]!) as { result: { results: Record<string, unknown>[] } };
+    const [row] = data.result.results.filter((r) => r["行政區"] === "士林區");
+    data.result.results.push({ ...row, _id: 9001, 行政區: "北投區", 地點: "臺北市北投區樣品路9號" });
+    hosts.files["trash-collection-points"] = JSON.stringify(data);
+    const route = `${String(row!["路線"])} ${String(row!["車次"])}`;
+    expect(await answers.route({ city: "taipei", route, district: "士林區" })).toMatch(/ Its stops in "北投區" can be another route of the same name: the data doesn't say\.\n[^]+"樣品路9號"/);
+    expect(await answers.route({ city: "taipei", route })).not.toContain("another route");
+  });
+
   test("asks back when several have the name, or none", async () => {
     const { answers } = await setup();
     await expect(answers.route({ city: "new-taipei", route: "甲路線晚上" })).rejects.toThrow('2 routes are like "甲路線晚上". Which one? "220902 甲路線晚上", "242901 甲路線晚上"');
@@ -343,5 +354,14 @@ describe("Taipei's sites and bins", () => {
   test("distances from another address than the one asked for say so", async () => {
     const { answers } = await setup();
     expect(await answers.dropoff({ what: "sites", place: "士林區範例北路一段12號" })).toContain('Distances are from the truck stop "範例北路1段8號前", "士林區". Nothing in the data is written like "士林區範例北路一段12號", so check that it\'s the right place.\n\n');
+  });
+
+  test("distances from a road with a similar name say so, when the one asked for has no position", async () => {
+    const { hosts, answers } = await setup();
+    const data = JSON.parse(hosts.files["trash-collection-points"]!) as { result: { results: Record<string, unknown>[] } };
+    const [row] = data.result.results.filter((r) => r["行政區"] === "士林區");
+    data.result.results.push({ ...row, _id: 9001, 地點: "臺北市士林區民生路7號", 經度: "", 緯度: "" }, { ...row, _id: 9002, 地點: "臺北市士林區新民生路5號" });
+    hosts.files["trash-collection-points"] = JSON.stringify(data);
+    expect(await answers.dropoff({ what: "sites", place: "士林區民生路" })).toContain('Distances are from the truck stop "新民生路5號", "士林區", maybe another place with a similar name.\n\n');
   });
 });

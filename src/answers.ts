@@ -205,7 +205,9 @@ export class Answers {
     const orders = new Set(own.map((s) => s.order).filter(Boolean));
     const other = called.filter((s) => !own.includes(s));
     const all = other.some((s) => orders.has(s.order)) ? own : called;
-    const left = all === own && other.length ? `The route of the same name in ${and([...new Set(other.map((s) => quote(s.district)))])} isn't here.` : "";
+    const elsewhere = and([...new Set(other.map((s) => quote(s.district)))]);
+    // Taipei numbers its rows and not the stops of a route
+    const left = !other.length ? "" : all === own ? `The route of the same name in ${elsewhere} isn't here.` : city === "taipei" ? `Its stops in ${elsewhere} can be another route of the same name: the data doesn't say.` : "";
     const odd = all.filter((s) => s.odd);
     // After midnight last night's round can still be out
     const night = named === "today" && this.round(all, name, asked - 1).some((s) => (s.until ?? s.at) - DAY_MINUTES >= today.minutes) ? DAY_MINUTES : 0;
@@ -304,7 +306,7 @@ export class Answers {
     const found = at.filter((i) => !Number.isNaN(value.stops[i]!.lat)).sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)));
     const stop = value.stops[found[0] ?? -1];
     if (!stop) throw new Tell(`${quote(place.slice(0, 60))} wasn't found in Taipei. Give a road in Chinese, a district, or coordinates.`);
-    return { from: stop, said: `, the nearest first. Distances are from the truck stop ${quote(stop.place)}, ${quote(stop.district)}${instead ? `. Nothing in the data is written like ${quote(place.slice(0, 60))}, so check that it's the right place` : ""}` };
+    return { from: stop, said: `, the nearest first. Distances are from the truck stop ${quote(stop.place)}, ${quote(stop.district)}${instead ? `. Nothing in the data is written like ${quote(place.slice(0, 60))}, so check that it's the right place` : maybe?.has(found[0]!) ? ", maybe another place with a similar name" : ""}` };
   }
 }
 
