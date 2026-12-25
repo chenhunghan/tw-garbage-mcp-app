@@ -8,10 +8,10 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { type Database, Kept } from "../kept.ts";
 import { Answers } from "../answers.ts";
 import { Files } from "../data/files.ts";
-import { send } from "../data/send.ts";
 import { Live } from "../live.ts";
 import { createServer } from "../server.ts";
 import { type Env, keysOf, newKey } from "./env.ts";
+import { type Relay, relayed, through } from "./relay.ts";
 import { type Connecting, Vault } from "./vault.ts";
 
 /** Which assistant asks, added by index.ts once its token was checked */
@@ -67,13 +67,17 @@ export class Garbage extends DurableObject<Env> {
     this.parts ??= keysOf(this.env).then((keys) => {
       const database = databaseOf(this.ctx.storage);
       const kept = new Kept(database, keys);
-      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), answers: new Answers(new Files(kept, database, send, queue()), new Live(kept, send)) };
+      return { kept, vault: new Vault(kept, keys, this.env.OWNER_PIN), answers: new Answers(new Files(kept, database, relayed, queue()), new Live(kept, relayed)) };
     });
     this.parts.catch(() => (this.parts = undefined));
     return this.parts;
   }
 
   /** An assistant's request, already checked by index.ts. */
+  answer(request: Request, relay: Relay): Promise<Response> {
+    return through(relay, () => this.fetch(request));
+  }
+  /** Also called by the version before, while an update is under way. */
   override async fetch(request: Request): Promise<Response> {
     const { vault, answers } = await this.open();
     if (vault.isDisconnected(request.headers.get(GRANT) ?? "")) return new Response(null, { status: 401 });

@@ -11,7 +11,10 @@
   "rules": [{ "type": "Text", "globs": ["**/*.yml"], "fallthrough": true }],
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  // Close to Taiwan (src/worker/env.ts), and the requests for the cities' data leave from there too
+  // Requests for the cities' data leave from Taiwan (src/worker/relay.ts): this
+  // runs the fetch handler near Google's region in Changhua
+  "placement": { "mode": "targeted", "region": "gcp:asia-east1" },
+  // Close to Taiwan (src/worker/env.ts)
   "durable_objects": { "bindings": [{ "name": "GARBAGE", "class_name": "Garbage" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Garbage"] }],
   // The connected assistants. No id: Cloudflare makes one on the first deploy

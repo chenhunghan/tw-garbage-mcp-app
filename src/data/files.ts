@@ -163,11 +163,12 @@ export class Files {
     const no = this.kept.get<{ until: number }>("host said no");
     if (no) throw new Tell(`${HOST} turned this program's requests away, so it's left alone until ${sayMoment(no.until)}, Taiwan time.`);
     this.stillAway("host", had);
-    const allowed = this.kept.allow({ what: "files", most: MOST_FILES, ms: DAY });
+    const count = () => this.kept.allow({ what: "files", most: MOST_FILES, ms: DAY });
+    const allowed = count();
     if (!allowed.ok) throw new Tell(`This program fetches ${MOST_FILES} files a day at most. It can go on after ${sayMoment(now + allowed.waitMs)}, Taiwan time.`);
     let answer: Answer;
     try {
-      answer = await this.send(`https://${HOST}/${file}`, { ms: 25_000, bytes });
+      answer = await this.send(`https://${HOST}/${file}`, { ms: 25_000, bytes, again: () => count().ok });
     } catch (err) {
       if (err instanceof NoAnswer) throw this.away("host", "It didn't answer.", had);
       throw err;

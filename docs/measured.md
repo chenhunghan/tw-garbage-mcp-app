@@ -32,6 +32,8 @@ Through OAuth and MCP, with the imitated host on the same computer. On Cloudflar
 
 The whole process of workerd grew from 108 MB to 196 MB with 新北市 and 266 MB with both. That includes workerd itself and what's not cleaned up yet, so it isn't what the limit of 128 MB counts. The same code in Node.js answers about both cities with a JavaScript heap limited to 40 MB, and fails with 34 MB. Afterwards 22 MB stay in use.
 
+On Cloudflare the files come by way of the Worker's `fetch` handler (`src/worker/relay.ts`). With an invented file of 8.7 MB, five times each, that took as long as fetching it in the object (0.3 to 0.5 s on a busy computer) and as much memory (the process at 213 to 219 MB, against 187 to 214 MB). The handler sends the answer on packed: unpacking there would take most of its 10 ms, and 20 MB more. How much computing time Cloudflare counts for it wasn't measured.
+
 ## What was chosen, and why
 
 - **A file is kept as it came, packed, in one row.** A row for each stop would be 26,000 written rows for one city, a quarter of a day's free share.

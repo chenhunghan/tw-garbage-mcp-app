@@ -18,7 +18,7 @@ An MCP server that tells when and where garbage trucks come in Taiwan. It runs o
 Shared by both versions:
 
 - `src/cities.ts`: the 22 cities, the file of each, its area, and what its data can't tell (said with every answer).
-- `src/data/files.ts`: fetches a city's file when it's asked about, keeps it packed, and looks once a day at most whether there's a newer one. `send.ts` is the only code that asks anyone for anything.
+- `src/data/files.ts`: fetches a city's file when it's asked about, keeps it packed, and looks once a day at most whether there's a newer one. `send.ts` is the only code that asks anyone for anything (on Cloudflare, `src/worker/relay.ts` says from where).
 - `src/stops/read.ts`: ten shapes of rows into one kind of stop. `find.ts`: an address into stops. `schedule.ts`: the next time, and when not to say one.
 - `src/live.ts`: the two live feeds. `src/dropoff.ts`: Taipei's sites and bins.
 - `src/answers.ts`: what each tool finds. `src/report.ts`: how it's said. `src/server.ts`: the tools.
@@ -29,6 +29,7 @@ On a computer, `src/local`: `index.ts` is the command, one process for each assi
 On Cloudflare, `src/worker`:
 
 - `index.ts`: OAuth, limits, and which page. It passes an assistant's request on to one Durable Object, `object.ts`, which does everything else.
+- `relay.ts`: where requests leave from: the Worker's `fetch` handler, which `placement` runs in Taiwan. That doesn't apply to Durable Objects, so the object decides what's asked and when, has the handler send it, and unpacks and reads the answer itself: the handler has 10 ms of computing time. Every call that may ask a service goes through `visit()`. When the handler is lost, the object asks once more, which counts. It's not a way around a refusal: after one, neither of them asks.
 - `vault.ts`: wrong PINs and disconnected assistants. `keys.ts`: sealing and signing.
 - `words.ts`: every text on the pages, in both languages.
 - `wrangler.jsonc`: people's copies get resource ids written into it. Never rename a binding, the class or the objects "owner" and "keyring", and only add migrations.
