@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.3.0...tw-garbage-mcp-app-v0.3.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* a page that's closed while the server starts no longer breaks the next one ([7c74075](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/7c7407561bfd7b6a6274b229c743c7e914d519f9))
+* find trucks and routes by a district's short name, such as 板橋, and only of that district ([7c74075](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/7c7407561bfd7b6a6274b229c743c7e914d519f9))
+* live positions in a form that isn't understood are no longer told as no trucks ([7c74075](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/7c7407561bfd7b6a6274b229c743c7e914d519f9))
+
 ## [0.3.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.2.0...tw-garbage-mcp-app-v0.3.0) (2026-12-25)
 
 
