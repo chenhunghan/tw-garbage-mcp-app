@@ -24,6 +24,8 @@ The place where you wait for the truck is probably where you live. So:
 | The same | Once a day at most, on a day you ask something | That somebody wants the list of dates |
 | 新北市's and 臺中市's open data services | You ask about trucks right now, or about a stop there where the truck is due within an hour and a half | That somebody wants the positions of all trucks |
 
+The server asks for nothing by itself. "You ask" also means a reminder that you've set up in your assistant.
+
 They also see this program's name and version, and where the request comes from: your own internet address from your computer, or one of Cloudflare's. Cloudflare adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`. That name is one you chose, so don't choose your own name if you mind.
 
 It only reads. After 403 or 429 it leaves a service alone for an hour or 15 minutes, or as long as the service asks, up to a day. It fetches at most 40 files a day. It asks each city for its trucks at most 60 times an hour. An answer is used again for 45 seconds, but on your computer only by the same assistant, and on Cloudflare only until the server restarts.

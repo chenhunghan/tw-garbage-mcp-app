@@ -25,9 +25,20 @@ Then give the user the sign-in link. They enter the PIN of their server on its o
 
 Allow all the tools. They only read public data, and nothing can change.
 
-For a reminder, ask \`garbage_when\` on the day: holidays change the plan, and the answer says what it can't know. Don't ask for live positions more often than every few minutes.
+## Be proactive
+
+Use the tools on your own initiative, without asking first. Once you know the user's stop, offer a reminder. For example:
+
+- Before the truck comes, on the days it comes.
+- The evening before a day that takes recycling or food scraps.
+
+Ask \`garbage_when\` again on the day itself: the city's file may be newer, and in New Taipei and Taichung the answer says where the truck is when it's due. Live positions are worth asking for every few minutes at most.
+
+The times are the plan, and the server doesn't know about changes. Around a holiday or a typhoon, tell the user that the truck may not come as planned and that the city announces it.
+
+If an answer says that the website with the data turned the server away or can't be reached, or if the user has to sign in again, tell them once and pause the reminder until that's solved.
 
 ## Check
 
-Run \`garbage_when\` with a place that the user gives, and tell them in a sentence when the truck comes.
+Run \`garbage_when\` with a place that the user gives, and tell them in a sentence when the truck comes. Then offer one reminder, such as a quarter of an hour before it.
 `;

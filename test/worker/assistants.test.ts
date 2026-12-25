@@ -132,6 +132,21 @@ describe("the same as on a person's own computer", () => {
     }
   });
 
+  test("assistants are told to be proactive, and nothing keeps them from routines", async () => {
+    const [here, there] = [await computer(), await server()];
+    const guide = await (await there.get("/muse.md")).text();
+    for (const text of [(await here.assistant()).getInstructions()!, guide]) {
+      expect(text).toMatch(/be proactive/i);
+      expect(text).toMatch(/without asking first/);
+      expect(text).toMatch(/offer a reminder/i);
+      // The program doesn't know them, on no day
+      expect(text).toMatch(/holiday or a typhoon/);
+      expect(text).not.toMatch(/(no|never|not in|don't .*) (a )?(routine|reminder|schedule|summar)|just asked|only when (they|the person|the user) asks?/i);
+    }
+    expect(guide).toMatch(/pause the reminder/);
+    expect(guide.split("## Check")[1]).toMatch(/offer .*reminder/);
+  });
+
   test("with the newest protocol, and with the one that most assistants still speak", async () => {
     const [here, there] = [await computer(), await server()];
     for (const [mode, version] of [["auto", "2026-07-28"], ["legacy", "2025-11-25"]] as const) {

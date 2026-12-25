@@ -106,6 +106,7 @@ For another assistant, add a local (stdio) MCP server there, with the command `n
 ## Who learns what
 
 - **The places you ask about stay on your server.** It writes down none of them, and keeps no log.
+- **Your server asks nobody anything by itself,** only when an assistant uses it. That can also be a reminder you've set up.
 - **`garbage.yukai.dev` learns which city.** Your server fetches that city's whole file, and looks once a day at most whether there's a newer one.
 - **New Taipei and Taichung learn that somebody wants the trucks' positions,** all of them at once.
 - **The company behind your assistant sees everything** you ask and the answers.

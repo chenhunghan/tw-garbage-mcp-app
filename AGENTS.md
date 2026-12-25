@@ -48,6 +48,7 @@ Days are Taiwan's, and Taiwan has no summer time. A time of 24:10 belongs to the
 - `npm run check`, `npm run lint`, `npm test`, `npm run build:local`, `npm run build:check` (the Worker's bundle and its size). `npx playwright install chromium` once.
 - `PAGES_OUT=file` saves the pages that the tests see.
 - Whatever a tool says must be the same in both versions: `test/worker/assistants.test.ts` asks both.
+- The server has no schedule and no background work of its own. A call from an assistant, also from a reminder, is a person's use: never tell assistants to keep from routines.
 - Answers are short, and the time comes first.
 - Tests stay on this computer (`test/support/offline.mjs` for Node.js, `--host-resolver-rules` for the browser), and wait for a result, not for a time.
 - Each rule has a test that fails without it.
