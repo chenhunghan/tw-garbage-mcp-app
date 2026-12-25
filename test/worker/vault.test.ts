@@ -1,7 +1,7 @@
 /** What keeps others out, with a clock of the test's own. In Node.js, where the same SQLite and crypto are. */
 import { describe, expect, test } from "vitest";
 import { Kept } from "../../src/kept.ts";
-import { type Env, mine } from "../../src/worker/env.ts";
+import { type Env, keysOf, mine } from "../../src/worker/env.ts";
 import { Keys, same } from "../../src/worker/keys.ts";
 import { LIMITS, Vault } from "../../src/worker/vault.ts";
 import { network, ours } from "../../src/worker/view.ts";
@@ -136,4 +136,14 @@ test("a form is taken only from this server's own pages", () => {
 test("the object has the name that copies have, and is made close to Taiwan", () => {
   const env = { GARBAGE: { idFromName: (name: string) => name, get: (name: string, options: object) => ({ name, options }) } } as unknown as Env;
   expect(mine(env)).toEqual({ name: "owner", options: { locationHint: "apac-ne" } });
+});
+
+test("a request that ends while the key is loading doesn't stop the ones after it", async () => {
+  const answers = [new Promise<string>(() => undefined), Promise.reject(new Error("Not now")), Promise.resolve("k".repeat(64))];
+  const env = { GARBAGE: { idFromName: (name: string) => name, get: () => ({ madeKey: () => answers.shift() }) } } as unknown as Env;
+  void keysOf(env);
+  await expect(keysOf(env)).rejects.toThrow("Not now");
+  const keys = await keysOf(env);
+  // Loaded once: another question would get no answer
+  expect(await keysOf(env)).toBe(keys);
 });

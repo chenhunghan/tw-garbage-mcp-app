@@ -298,6 +298,16 @@ describe("a route", () => {
     expect(await answers.route({ city: "taipei", route })).not.toContain("another route");
   });
 
+  test("a district without its last character is the same one, and not another that only holds it", async () => {
+    const { hosts, answers } = await setup();
+    const stop = (district: string, place: string, seq: number) => ({ district, place, seq });
+    hosts.files["tainan-trash-collection-points"] = rows("tainan", [stop("左鎮區", "樣品路1號", 1), stop("左鎮區", "樣品路2號", 2), stop("東區", "樣品路3號", 1)]);
+    const whole = await answers.route({ city: "tainan", route: "A", district: "左鎮區" });
+    expect(whole).toMatch(/: 2 stops\. The route of the same name in "東區" isn't here\./);
+    expect(await answers.route({ city: "tainan", route: "A", district: "左鎮" })).toBe(whole);
+    await expect(answers.route({ city: "tainan", route: "A", district: "左" })).rejects.toThrow('no route like "A" in "左"');
+  });
+
   test("asks back when several have the name, or none", async () => {
     const { answers } = await setup();
     await expect(answers.route({ city: "new-taipei", route: "甲路線晚上" })).rejects.toThrow('2 routes are like "甲路線晚上". Which one? "220902 甲路線晚上", "242901 甲路線晚上"');
@@ -324,6 +334,19 @@ describe("trucks right now", () => {
 });
 
 describe("trucks of one district", () => {
+  test.each(["板橋區", "板橋"])("one on its round there is told while it's just over the border: %s", async (district) => {
+    const { hosts, clock, answers } = await setup();
+    hosts.trucks[NEW_TAIPEI] = [truckIn("new-taipei", { at: clock.now - 60_000, lat: 25.0191, lng: 121.464, near: "新北市土城區邊界路1號" })];
+    expect(await answers.trucks({ city: "new-taipei", district })).toContain("1 truck in 新北市 reported a position in the last 10 minutes");
+  });
+
+  test("by the address it reported from, a truck is in the district that's written there, and in no other", async () => {
+    const { hosts, clock, answers } = await setup();
+    hosts.trucks[TAICHUNG] = [truckIn("taichung", { at: clock.now, car: "999-ZZ", lat: 24.18, lng: 120.69, near: "臺中市北屯區樣品路1號" })];
+    for (const district of ["北屯區", "北屯", "台中市北屯區"]) expect(await answers.trucks({ city: "taichung", district }), district).toContain("1 truck in 台中市");
+    for (const district of ["北", "北區", "屯區", "樣品"]) expect(await answers.trucks({ city: "taichung", district }), district).toContain("0 trucks in 台中市");
+  });
+
   test.each(["中區", "東區"])("a truck whose round goes through several is told for each: %s", async (district) => {
     const { hosts, clock, answers } = await setup("2026-12-24T15:30");
     const file = hosts.files["taichung-trash-collection-points"]!;

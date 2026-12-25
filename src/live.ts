@@ -56,20 +56,25 @@ export function momentOf(value: string): number | undefined {
   return Date.UTC(y, mo - 1, d, h - 8, mi, s);
 }
 
-/** The newest position of each truck. Throws when it isn't a list. */
+/** The newest position of each truck. Throws when it isn't a list, or when no row is understood: that isn't "no trucks". */
 export function trucksIn(city: LiveCity, json: string): Truck[] {
   const rows = JSON.parse(json) as unknown;
   if (!Array.isArray(rows)) throw new Error("Not a list");
   const trucks = new Map<string, Truck>();
+  let understood = 0;
   for (const row of rows as (Record<string, unknown> | null)[]) {
     const text = (name: string) => (typeof row?.[name] === "string" || typeof row?.[name] === "number" ? tidy(String(row[name])) : "");
-    const [lat, lng] = (city === "new-taipei" ? [text("latitude"), text("longitude")] : [text("Y"), text("X")]).map(Number) as [number, number];
+    const position = city === "new-taipei" ? [text("latitude"), text("longitude")] : [text("Y"), text("X")];
+    const [lat, lng] = position.map(Number) as [number, number];
     const plate = text("car");
     const key = city === "new-taipei" ? text("lineid") : plateKey(plate);
     const at = momentOf(text("time"));
+    // Also without a signal, at 0, 0, and on no route
+    if (plate && at !== undefined && position.every((p) => p && Number.isFinite(Number(p))) && (city === "taichung" || row?.["lineid"] !== undefined)) understood++;
     if (!plate || !key || at === undefined || !(lat > 21 && lat < 27 && lng > 117 && lng < 123)) continue;
     if ((trucks.get(plate)?.at ?? 0) < at) trucks.set(plate, { plate, key, at, lat, lng, near: text("location").slice(0, 60) });
   }
+  if (rows.length && !understood) throw new Error("No row is understood");
   return [...trucks.values()];
 }
 

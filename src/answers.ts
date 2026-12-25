@@ -7,7 +7,7 @@ import { about, and, header, PLAN, quote, sayMetres, sayTime, sayTruck, visit } 
 import { type Asked, find, type Found, metres, numbersApart, parse, type Position, searchable } from "./stops/find.ts";
 import { type Kind, KINDS, readStops, type Stop } from "./stops/read.ts";
 import { kindsOn } from "./stops/schedule.ts";
-import { plain } from "./stops/text.ts";
+import { isDistrict, plain } from "./stops/text.ts";
 import { Tell } from "./tell.ts";
 import { clock, DAY_MINUTES, inTaiwan, pastMidnight, sayDay, sayMoment, weekday, weekdayName } from "./when.ts";
 
@@ -191,7 +191,7 @@ export class Answers {
     const n = DAYS.indexOf(named);
     const asked = n < 2 ? today.day + n : today.day + ((n - 2 - weekday(today.day) + 7) % 7);
     const wanted = plain(route);
-    const inside = district ? stops.filter((s) => plain(s.district) === plain(district)) : stops;
+    const inside = district ? stops.filter((s) => isDistrict(s.district, district)) : stops;
     const routes = [...new Set(inside.map((s) => s.route))];
     const exact = routes.filter((r) => plain(r) === wanted);
     const like = exact.length ? exact : routes.filter((r) => plain(r).includes(wanted));
@@ -200,7 +200,7 @@ export class Answers {
     if (like.length > 1) throw new Tell(`${like.length} routes are like ${quote(route.slice(0, 60))}. Which one? ${like.slice(0, 30).map(quote).join(", ")}${like.length > 30 ? " and more" : ""}`);
 
     const called = stops.filter((s) => s.route === name);
-    const own = called.filter((s) => !district || plain(s.district) === plain(district));
+    const own = called.filter((s) => !district || isDistrict(s.district, district));
     // Two districts with the same places in the order have a route each. One route through both stays whole
     const orders = new Set(own.map((s) => s.order).filter(Boolean));
     const other = called.filter((s) => !own.includes(s));
@@ -252,9 +252,11 @@ export class Answers {
       if (had) had.districts.add(d);
       else routes.set(key, { route: name, districts: new Set([d]) });
     }
+    // Whole names only: 北 is in the address of every truck in 新北市
+    const inside = district ? CITIES[city].districts.map(plain).filter((d) => isDistrict(d, district) || plain(district).endsWith(d)) : [];
     const wanted = fresh.filter((t) => {
       const known = routes.get(t.key);
-      return (!district || plain(t.near).includes(plain(district)) || [...(known?.districts ?? [])].some((d) => plain(d) === plain(district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
+      return (!district || inside.some((d) => plain(t.near).includes(d)) || [...(known?.districts ?? [])].some((d) => isDistrict(d, district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
     });
     const lines = wanted.slice(0, MOST_TRUCKS).map((t) => {
       const known = routes.get(t.key);
