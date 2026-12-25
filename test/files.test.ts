@@ -1,7 +1,7 @@
 /** Which files are fetched and when, with a clock of the test's own. */
 import { describe, expect, test } from "vitest";
 import { Files, type Kind, MOST_BYTES, MOST_FILES } from "../src/data/files.ts";
-import { send, USER_AGENT } from "../src/data/send.ts";
+import { read, send, USER_AGENT } from "../src/data/send.ts";
 import type { FakeHosts, Heard } from "./emulator/hosts.ts";
 import { fakeHosts, memory } from "./support/setup.ts";
 
@@ -213,6 +213,18 @@ describe("a host in trouble", () => {
     expect(asked(hosts)).toHaveLength(1);
     clock.now += 2000;
     expect((await files.get(kind("keelung"))).value).toHaveLength(2);
+  });
+
+  test.each([
+    ["breaks off", (page: ReadableStreamDefaultController) => page.error(new Error("reset"))],
+    ["never ends", () => undefined],
+    ["is too long", (page: ReadableStreamDefaultController) => (page.enqueue(new Uint8Array(200)), page.close())],
+  ])("a no is one as soon as it begins, also when its page %s", async (_, then) => {
+    for (const status of [403, 429]) {
+      const body = new ReadableStream({ start: (page) => (page.enqueue(new Uint8Array(10)), then(page)) });
+      const limits = { ms: 300, bytes: 100, again: () => false };
+      expect(await read(limits, async () => new Response(body, { status, headers: { "Retry-After": "7200" } }))).toEqual({ status, headers: { "retry-after": "7200" }, body: "" });
+    }
   });
 
   test("a changed or broken file never takes the place of a good one", async () => {
