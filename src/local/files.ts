@@ -2,7 +2,7 @@
  * What a person's own computer gives: one folder with a SQLite file, and a lock.
  * Several processes use them at once, one for each assistant.
  */
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,6 +10,9 @@ import { type Database, Kept } from "../kept.ts";
 import { Tell } from "../tell.ts";
 
 export const DIRECTORY_VARIABLE = "TW_GARBAGE_MCP_APP_DIR";
+export const FILE = "data.sqlite";
+/** Held while fetching */
+export const LOCK = "fetch.lock";
 
 /** Not imported at the top: older Node versions don't have it, and some that do print a warning when it loads. */
 function sqlite(): typeof import("node:sqlite") {
@@ -54,6 +57,10 @@ export async function locked<T>(file: string, run: () => Promise<T>, waitMs = 60
   }
 }
 
+class Damaged extends Tell {}
+/** The file isn't a database any more */
+const isDamaged = (err: unknown): boolean => err instanceof Damaged || [11, 26].includes(errorOf(err));
+
 /** With a file, or in memory only when there's none. */
 export function openKept(file = ":memory:", now?: () => number): { kept: Kept; database: Database; close(): void } {
   const db = new (sqlite().DatabaseSync)(file);
@@ -81,8 +88,31 @@ export function openKept(file = ":memory:", now?: () => number): { kept: Kept; d
     return { kept: new Kept(database, undefined, now), database, close: () => db.close() };
   } catch (err) {
     db.close();
-    // The file isn't a database any more
-    if ([11, 26].includes(errorOf(err))) throw new Tell("The file with the stops is damaged. Delete it with the command reset.");
+    if (isDamaged(err)) throw new Damaged("The file with the stops is damaged. Delete it with the command reset.");
     throw err;
+  }
+}
+
+/**
+ * Deletes everything that was fetched. The file itself stays, because an
+ * assistant can have it open and couldn't fetch anything any more. Only a
+ * damaged one goes. One that's fetching would write it down afterwards, so
+ * that's waited for.
+ */
+export const clear = (folder: string): Promise<void> => locked(join(folder, LOCK), async () => empty(join(folder, FILE)));
+
+function empty(file: string): void {
+  try {
+    const { database, close } = openKept(file);
+    try {
+      for (const { name } of database.all("SELECT name FROM sqlite_master WHERE type = 'table'")) database.run(`DELETE FROM ${String(name)}`);
+      // Until then the space on the disk stays taken
+      database.run("VACUUM");
+    } finally {
+      close();
+    }
+  } catch (err) {
+    if (!isDamaged(err)) throw err;
+    for (const one of [file, `${file}-journal`]) rmSync(one, { force: true });
   }
 }

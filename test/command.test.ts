@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { clear, FILE, LOCK, locked, openKept } from "../src/local/files.ts";
 import { call, computer } from "./support/computer.ts";
-import { onDisk, until } from "./support/setup.ts";
+import { later, onDisk, temporaryFolder, until } from "./support/setup.ts";
 
 const ended = (child: { once(event: "exit", fn: (code: number | null) => void): unknown }) => new Promise<number | null>((done) => child.once("exit", done));
 const PLACE = "基隆市中山區範例路1號";
@@ -58,12 +59,42 @@ describe("the command", () => {
   test("reset deletes everything, also a damaged file", async () => {
     const pc = await computer();
     await call(await pc.assistant(), "when", { place: PLACE });
+    expect(onDisk(pc.folder)).toContain("keelung");
     expect(await pc.run(["reset"])).toMatchObject({ code: 0, stdout: expect.stringContaining("Everything it kept is deleted") });
-    expect(readdirSync(pc.folder)).toEqual([]);
+    expect(onDisk(pc.folder)).not.toContain("keelung");
+    const { database, close } = openKept(join(pc.folder, "data.sqlite"));
+    expect(["files", "kept"].flatMap((table) => database.all(`SELECT * FROM ${table}`))).toEqual([]);
+    close();
     writeFileSync(join(pc.folder, "data.sqlite"), "x".repeat(8192));
     expect(await pc.run([])).toMatchObject({ code: 1, stderr: expect.stringContaining("is damaged. Delete it with the command reset") });
     expect(await pc.run(["reset"])).toMatchObject({ code: 0 });
     expect(existsSync(join(pc.folder, "data.sqlite"))).toBe(false);
+  });
+
+  test("after a reset, an assistant that's open goes on: it fetches again", async () => {
+    const pc = await computer();
+    const open = await pc.assistant();
+    await call(open, "when", { place: PLACE });
+    expect(await pc.run(["reset"])).toMatchObject({ code: 0 });
+    expect(await call(open, "when", { place: "宜蘭縣三星鄉範例五路口" })).toContain('"範例五路口", 宜蘭縣');
+    expect(await call(open, "when", { place: PLACE })).toContain("17:35-17:36");
+    // And it shares what it has with the next one
+    expect(await call(await pc.assistant(), "when", { place: PLACE })).toContain("17:35-17:36");
+    expect(pc.hosts.asked).toEqual(["data-meta", "keelung", "data-meta", "yilan", "keelung"]);
+  });
+
+  test("reset waits for a fetch, so nothing is written down after it", async () => {
+    const folder = temporaryFolder();
+    const { kept, close } = openKept(join(folder, FILE));
+    later(close);
+    let answer = (): void => undefined;
+    const fetching = locked(join(folder, LOCK), () => new Promise<void>((done) => (answer = () => done(kept.put("file", 1)))));
+    // It starts at once: one that didn't wait would be over before the answer
+    const reset = clear(folder);
+    answer();
+    expect(kept.get("file")).toBe(1);
+    await Promise.all([fetching, reset]);
+    expect(kept.get("file")).toBeUndefined();
   });
 
   test("an unknown word explains what there is, and touches nothing", async () => {

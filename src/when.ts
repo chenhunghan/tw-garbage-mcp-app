@@ -21,8 +21,10 @@ export const weekday = (day: number): number => (((day + 3) % 7) + 7) % 7;
 export const weekdayName = (n: number): string => WEEKDAYS[n] ?? "";
 
 const two = (n: number): string => String(n).padStart(2, "0");
+/** "19:05", and "25:05" for 1505 minutes */
+export const pastMidnight = (minutes: number): string => `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 /** "19:05", also for 1505 minutes: "01:05" */
-export const clock = (minutes: number): string => `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
+export const clock = (minutes: number): string => pastMidnight(minutes % DAY_MINUTES);
 /** "Thu 24 Dec" */
 export function sayDay(day: number): string {
   const date = new Date(day * 24 * HOUR);

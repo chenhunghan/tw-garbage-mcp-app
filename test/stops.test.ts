@@ -65,6 +65,22 @@ describe("an address", () => {
     ["台北市中山里5鄰中山北路2段15號", ["taipei"], undefined, ["中山里", "中山北路2段15號"]],
     ["八里區八里區中山路", ["new-taipei"], "八里區", ["中山路"]],
     ["馬祖", ["lienchiang"], undefined, []],
+    // Roads that start like a district or a city, and districts that start like a road or a village
+    ["高雄市三民二路23號", ["kaohsiung"], undefined, ["三民二路23號"]],
+    ["基隆中山一路5號", ["keelung"], undefined, ["中山一路5號"]],
+    ["花蓮一街5號", ["hualien"], "花蓮市", ["花蓮一街5號"]],
+    ["民生一路5號", [], undefined, ["民生一路5號"]],
+    ["高雄路竹區中山路5號", ["kaohsiung"], "路竹區", ["中山路5號"]],
+    ["高雄路竹中山路5號", ["kaohsiung"], "路竹區", ["中山路5號"]],
+    ["里港里港路5號", ["pingtung"], "里港鄉", ["里港路5號"]],
+    ["板橋大觀路一段28號", ["new-taipei"], "板橋區", ["大觀路1段28號"]],
+    ["左營大路5號", [], undefined, ["左營大路5號"]],
+    ["新竹市北大路5號", ["hsinchu"], undefined, ["北大路5號"]],
+    ["板橋市文化路", ["new-taipei"], "板橋區", ["文化路"]],
+    ["仁愛仁和路5號", ["keelung", "nantou"], "仁愛區", ["仁和路5號"]],
+    ["台北101", ["taipei"], undefined, ["台北101"]],
+    ["新北市板橋站", ["new-taipei"], "板橋區", ["板橋站"]],
+    ["台北市大安區 106", ["taipei"], "大安區", []],
     ["", [], undefined, []],
   ])("%s", (text, cities, district, words) => {
     const asked = parse(text);
@@ -77,8 +93,20 @@ describe("an address", () => {
     expect(parse("台北市範例路", "keelung").cities).toEqual(["taipei"]);
   });
 
+  test("a name that only starts like a district is a guess, unless the city was said", () => {
+    for (const name of ["永安市場", "和平醫院", "仁愛國小", "成功新村", "板橋車站", "鼓山一路", "花蓮一街5號"]) expect([parse(name).guess, parse(name, parse(name).cities[0]!).guess], name).toEqual([true, undefined]);
+    for (const address of ["永安區市場", "板橋範例路", "板橋 車站", "台北車站", "高雄永安市場"]) expect(parse(address).guess, address).toBeUndefined();
+  });
+
   test("every district is found in its city", () => {
-    for (const id of CITY_IDS) for (const district of CITIES[id].districts) expect(parse(`${CITIES[id].name}${district}範例路`), district).toMatchObject({ cities: [id], ...(id === "chiayi-city" ? {} : { district }), words: ["範例路"] });
+    for (const id of CITY_IDS)
+      for (const district of CITIES[id].districts) {
+        const found = { cities: [id], ...(id === "chiayi-city" ? {} : { district }), words: ["範例路"] };
+        expect(parse(`${CITIES[id].name}${district}範例路`), district).toMatchObject(found);
+        if (id === "chiayi-city") continue;
+        // Without 市 and 區, too
+        for (const text of [`${CITIES[id].name.slice(0, -1)}${district}範例路`, `${CITIES[id].name}${district.length > 2 ? district.slice(0, -1) : district}範例路`]) expect(parse(text, id), text).toMatchObject(found);
+      }
   });
 });
 
@@ -99,6 +127,50 @@ describe("finding", () => {
   });
   test("in the whole city when the district was wrong", () => {
     expect(at("板橋區樣品街5號")).toEqual({ places: ["樣品街5號"], instead: "樣品街5號" });
+  });
+  /** The same, among invented stops of one district */
+  const among = (places: string[], text: string) => {
+    const some = places.map((place): Stop => ({ ...all[0]!, district: "三民區", village: "範例里", place }));
+    const { at: found, instead, maybe } = find(some, some.map(searchable), parse(text, "kaohsiung"));
+    return { places: found.map((i) => `${some[i]!.place}${maybe?.has(i) ? "?" : ""}`), instead };
+  };
+  test("every stop by its own address, in the ways that people write it", () => {
+    for (const id of CITY_IDS.filter((c) => FILES[CITIES[c].file])) {
+      const stops = stopsOf(id);
+      const city = CITIES[id].name;
+      const short = (name: string) => (name.length > 2 ? name.slice(0, -1) : name);
+      for (const s of stops) {
+        for (const text of [`${city}${s.district}${s.place}`, `${city}${s.place}`, `${s.district}${s.place}`, `${short(city)}${short(s.district)}${s.place}`, `${short(s.district)}${s.place}`, `${city.replace("台", "臺")} ${s.district} ${s.place}`, `${city}${s.district}${s.village}${s.place}`, `100${city}${s.district}${s.place}`]) {
+          const { at: found, instead, maybe } = find(stops, stops.map(searchable), parse(text, id));
+          expect([found.map((i) => stops[i]!.place), instead, maybe], text).toEqual([expect.arrayContaining([s.place]), undefined, undefined]);
+        }
+      }
+    }
+  });
+  test("a road isn't taken for another one whose name ends or goes on like it", () => {
+    expect(among(["建國二路23號", "三民二路21號"], "高雄市三民二路23號")).toEqual({ places: ["三民二路21號"], instead: "三民二路" });
+    expect(among(["新民生路5號", "民生路7號"], "三民區民生路")).toEqual({ places: ["新民生路5號?", "民生路7號"], instead: undefined });
+    // The very number is only on the other road: both are told, and that neither is it
+    expect(among(["新民生路5號", "民生路7號"], "三民區民生路5號")).toEqual({ places: ["新民生路5號?", "民生路7號"], instead: "三民區 民生路" });
+    expect(among(["新民生路5號", "民生社區"], "三民區民生路5號")).toEqual({ places: ["新民生路5號"], instead: "三民區 民生路" });
+    // Right after a crossing, a village or the district's own name it's still that road
+    for (const place of ["中山路民生路口", "7-11(民生路)", "近民生路", "三民民生路5號"]) expect(among([place], "三民區民生路"), place).toEqual({ places: [place], instead: undefined });
+  });
+  test("a number isn't taken for a part of another one", () => {
+    expect(among(["東港村-樣品路112號"], "三民區東港村5鄰12號")).toEqual({ places: ["東港村-樣品路112號"], instead: "三民區 東港村" });
+    expect(among(["東港村5鄰12號"], "三民區東港村5鄰12號")).toEqual({ places: ["東港村5鄰12號"], instead: undefined });
+    // The same number, but on a road or a lane that wasn't asked for
+    expect(among(["東港村-樣品路12號"], "三民區東港村5鄰12號").instead).toBe("三民區 東港村 12號");
+    expect(among(["範例路5巷12號"], "三民區範例路 12號").instead).toBe("三民區 範例路 12號");
+    for (const place of ["範例路100號", "範例路1段5號", "範例路1之2號", "範例路1巷口"]) expect(among([place], "三民區範例路1"), place).toEqual({ places: [place], instead: "三民區 範例路" });
+    expect(among(["範例路1號前", "範例路10號"], "三民區範例路1")).toEqual({ places: ["範例路1號前"], instead: undefined });
+  });
+  test("a name that starts like the district is looked for whole first", () => {
+    expect(among(["三民國小前", "樣品國小前"], "高雄市三民國小")).toEqual({ places: ["三民國小前"], instead: undefined });
+    expect(among(["樣品國小前"], "高雄市三民國小")).toEqual({ places: ["樣品國小前"], instead: "三民區 國小" });
+    expect(among(["車站前", "樣品車站"], "高雄市三民車站")).toEqual({ places: ["車站前", "樣品車站?"], instead: undefined });
+    expect(among(["停車場", "松仁路101號"], "高雄101").places).toEqual([]);
+    expect(among(["停車場"], "高雄市場").places).toEqual([]);
   });
   test("nothing rather than anything", () => {
     expect(at("板橋區無此路5號")).toEqual({ places: [], instead: undefined });

@@ -64,7 +64,7 @@ export function createServer(answers: Answers): McpServer {
         route: z.string().min(1).max(100).describe("As garbage_when gives it. In Taichung and Kaohsiung it's a number plate"),
         district: district.describe("In Chinese, when several districts have a route of that name"),
         day: z.enum(DAYS).default("today"),
-        after: z.string().regex(/^[0-2]\d:[0-5]\d$/).optional().describe('Only stops from this time on, "19:00"'),
+        after: z.string().regex(/^[0-2]\d:[0-5]\d$/).optional().describe('Only stops from this time on, "19:00", or "24:10" for ten past midnight'),
       }),
       annotations: READS,
     },

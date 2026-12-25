@@ -37,6 +37,7 @@ Every answer says what matters for its city.
 - **Food scraps** in 桃園市, 基隆市 and 新竹市 are taken to be on the garbage days. The cities don't say.
 - **Positions** in 臺中市, 高雄市 and the ministry's counties were looked up from the address. The ministry's stops that weren't found are missing.
 - **When the truck leaves** is given by the city only for some. The files have made-up times for others ("5 minutes later"), so those are left out.
+- **Two routes with one name in one city** are mixed up in `garbage_route`, unless the district is said. In 臺北市 also then, because its data doesn't number the stops of a route. The answer names both districts.
 - **Places without any stop:** 龍崎區; 口湖鄉, 東勢鄉; 五峰鄉; 泰安鄉, 獅潭鄉, 西湖鄉, 頭屋鄉; 南投縣信義鄉; 布袋鎮; 來義鄉, 恆春鎮, 春日鄉, 泰武鄉, 獅子鄉, 萬丹鄉, 萬巒鄉; 卑南鄉, 延平鄉, 長濱鄉; 七美鄉, 白沙鄉; 烏坵鄉.
 
 ## After midnight

@@ -78,6 +78,20 @@ describe("an assistant on its way in", () => {
     clock.now += HOUR + 1;
     expect(kept.allow(one, all)).toEqual({ ok: true });
   });
+  test("a limit holds for any stretch of time, not only from the first one on", () => {
+    const { kept, clock } = vault();
+    const hourly = { what: "a", most: 3, ms: HOUR };
+    const after = (minutes: number) => ((clock.now += minutes * 60_000), kept.allow(hourly));
+    expect([after(0), after(58), after(1)]).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+    // Only the first is an hour old by then
+    expect([after(1), after(0)]).toEqual([{ ok: true }, { ok: false, waitMs: 58 * 60_000 }]);
+    expect([after(57), after(1), after(0)]).toEqual([{ ok: false, waitMs: 60_000 }, { ok: true }, { ok: false, waitMs: 60_000 }]);
+  });
+  test("what the version before counted in another form is no trouble", () => {
+    const { kept } = vault();
+    kept.put("limit a", { count: 1, until: kept.now() + HOUR }, HOUR);
+    expect(kept.allow({ what: "a", most: 1, ms: HOUR })).toEqual({ ok: true });
+  });
 });
 
 describe("keys", () => {

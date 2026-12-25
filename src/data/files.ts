@@ -83,8 +83,8 @@ export class Files {
       // Another assistant may have fetched it while this one waited
       problem = await this.alone(async () => {
         try {
-          if (this.kept.get("dates") === undefined) await this.askDates();
           about = this.about(kind.name);
+          if (this.kept.get("dates") === undefined) await this.askDates(about !== undefined);
           dates = this.dates(kind);
           if (!about || !this.isNew(about, dates)) await this.fetch(kind, dates);
           return undefined;
@@ -97,7 +97,7 @@ export class Files {
       dates = this.dates(kind);
     }
     const now = about.changed !== undefined && about.changed === dates?.changed ? dates : about;
-    return { value: this.value(kind, about), checked: date(now.checked) ?? about.got, ...(date(now.changed) !== undefined && { changed: date(now.changed) }), ...(problem && { old: problem }) };
+    return { value: this.value(kind, about), checked: date(now.checked) ?? date(about.checked) ?? about.got, ...(date(now.changed) !== undefined && { changed: date(now.changed) }), ...(problem && { old: problem }) };
   }
 
   private isNew = (about: About, dates: Dates | undefined): boolean => (about.changed !== undefined && dates?.changed !== undefined ? about.changed === dates.changed : dates !== undefined && this.kept.now() - about.got < DAY);
@@ -133,40 +133,43 @@ export class Files {
     return value;
   }
 
-  private async askDates(): Promise<void> {
-    const { body } = await this.ask("data-meta.json", 1_000_000, this.db.all("SELECT 1 FROM files LIMIT 1").length > 0);
-    this.kept.put("dates", datesIn(body), DAY);
+  private async askDates(had: boolean): Promise<void> {
+    const { status, body } = await this.ask("data-meta.json", 1_000_000, had);
+    this.kept.put("dates", status === 404 ? {} : datesIn(body), DAY);
   }
 
   private async fetch<T>(kind: Kind<T>, dates: Dates | undefined): Promise<void> {
     const had = this.about(kind.name) !== undefined;
-    const { body, headers } = await this.ask(`${kind.name}.json`, MOST_BYTES, had);
+    this.stillAway(kind.name, had);
+    const { status, body, headers } = await this.ask(`${kind.name}.json`, MOST_BYTES, had);
+    if (status === 404) throw this.away(kind.name, "It doesn't have this file any more (status 404).", had);
     const got = this.kept.now();
     try {
       this.remember(kind.name, got, body.length, () => kind.read(body));
     } catch {
-      throw this.away("The file has changed in a way this program doesn't understand.", had);
+      throw this.away(kind.name, "The file has changed in a way this program doesn't understand.", had);
     }
+    this.kept.remove(`away ${kind.name}`);
     // A cache on the way can still have the file from before: then it's asked for again tomorrow
     const before = date(headers["last-modified"]) !== undefined && date(dates?.changed) !== undefined && date(headers["last-modified"])! < date(dates?.changed)!;
-    const about: About = { ...(before ? {} : dates), got };
+    // Without a date from the list, nobody knows more than when the file was made
+    const about: About = { ...(!before && dates), checked: (before ? undefined : dates?.checked) ?? headers["last-modified"], got };
     this.db.run("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", kind.name, JSON.stringify(about), gzipSync(body));
   }
 
-  /** `had`: there's a copy to answer from, so a host in trouble can be left alone for longer. */
+  /** `had`: there's a copy to answer from, so a host in trouble can be left alone for longer. A 404 is an answer: the other files can still be there. */
   private async ask(file: string, bytes: number, had: boolean): Promise<Answer> {
     const now = this.kept.now();
     const no = this.kept.get<{ until: number }>("host said no");
     if (no) throw new Tell(`${HOST} turned this program's requests away, so it's left alone until ${sayMoment(no.until)}, Taiwan time.`);
-    const away = this.kept.get<{ at: number; why: string }>("host away");
-    if (away && now - away.at < (had ? HOUR : MINUTE)) throw new Tell(away.why);
+    this.stillAway("host", had);
     const allowed = this.kept.allow({ what: "files", most: MOST_FILES, ms: DAY });
     if (!allowed.ok) throw new Tell(`This program fetches ${MOST_FILES} files a day at most. It can go on after ${sayMoment(now + allowed.waitMs)}, Taiwan time.`);
     let answer: Answer;
     try {
       answer = await this.send(`https://${HOST}/${file}`, { ms: 25_000, bytes });
     } catch (err) {
-      if (err instanceof NoAnswer) throw this.away("It didn't answer.", had);
+      if (err instanceof NoAnswer) throw this.away("host", "It didn't answer.", had);
       throw err;
     }
     const pause = pauseOf(answer, now);
@@ -175,13 +178,20 @@ export class Files {
       return this.ask(file, bytes, had);
     }
     // Its firewall, or a page in place of the file
-    if (answer.status !== 200 || !/^\s*[[{]/.test(answer.body.slice(0, 100))) throw this.away(`It answered without the data (status ${answer.status}).`, had);
-    this.kept.remove("host away");
+    if (answer.status !== 404 && (answer.status !== 200 || !/^\s*[[{]/.test(answer.body.slice(0, 100)))) throw this.away("host", `It answered without the data (status ${answer.status}).`, had);
+    this.kept.remove("away host");
     return answer;
   }
-  private away(why: string, had: boolean): Tell {
-    const said = `The stops come from ${HOST}. ${why} ${had ? "It's asked again in an hour." : "Try again in a few minutes."}`;
-    this.kept.put("host away", { at: this.kept.now(), why: said }, HOUR);
-    return new Tell(said);
+
+  /** Remembers what's in trouble: the host, or only one file. */
+  private away(what: string, why: string, had: boolean): Tell {
+    this.kept.put(`away ${what}`, { at: this.kept.now(), why }, HOUR);
+    return this.sayAway(why, had);
   }
+  private stillAway(what: string, had: boolean): void {
+    const away = this.kept.get<{ at: number; why: string }>(`away ${what}`);
+    if (away && this.kept.now() - away.at < (had ? HOUR : MINUTE)) throw this.sayAway(away.why, had);
+  }
+  /** When it's asked again depends on who asks: another city may have a copy. */
+  private sayAway = (why: string, had: boolean): Tell => new Tell(`The stops come from ${HOST}. ${why} ${had ? "It's asked again in an hour." : "Try again in a few minutes."}`);
 }
