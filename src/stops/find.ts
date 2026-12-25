@@ -158,11 +158,11 @@ function places(text: string, word: string): number[] {
 /** A road's name, with or without more after it */
 const ROAD = /^[\u4e00-\u9fff]+?[路街道巷]/;
 /** What can be right before a name in a stop's text. Another character belongs to the name: 民生路 in 新民生路 */
-const BEFORE = /(?:^|[^\u4e00-\u9fff]|[里村鄰路街道巷弄段號口區鄉鎮市縣旁前後側邊面角與及和跟近臨靠至到往轉立])$/;
+const BEFORE = /(?:^|[^\u4e00-\u9fff]|[里村鄰路街道巷弄段號口區鄉鎮市縣旁前後側邊面角與及和跟近臨靠至到往轉立運])$/;
 
 /** Whether the word is a name of its own there, for a road and for what was taken off a longer name. The district may be said again before it. */
 function isOwn(stop: Stop, text: string, word: string, asked: Asked): boolean {
-  if (!ROAD.test(word) && !(asked.cut && asked.words[0]!.startsWith(word))) return true;
+  if (!ROAD.test(word) && !(asked.cut && (word === asked.cut + asked.words[0]! || asked.words[0]!.startsWith(word)))) return true;
   return places(text, word).some((at) => {
     const before = text.slice(0, at);
     return BEFORE.test(before) || before === joined(stop.village) || (stop.district.length > 2 && before.endsWith(plain(stop.district).slice(0, -1)));

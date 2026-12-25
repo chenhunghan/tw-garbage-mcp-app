@@ -328,7 +328,7 @@ function together(all: { city: CityId; stop: Stop; metres?: number; maybe?: bool
   for (const { stop, ...more } of all) {
     const key = `${more.city} ${stop.district} ${stop.place}`;
     const same = named.get(key) ?? [];
-    const had = same.find((s) => samePlace(s.stops[0]!, stop));
+    const had = same.find((s) => s.stops.every((one) => samePlace(one, stop)));
     if (had) had.stops.push(stop);
     else {
       const spot = { ...more, stops: [stop] };

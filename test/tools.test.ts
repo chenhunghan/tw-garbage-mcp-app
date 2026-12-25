@@ -154,6 +154,19 @@ Data: 新北市's open data through garbage.yukai.dev, compared with the city's 
     expect(await near("鳳山民生路5號")).toMatch(/Nothing in the data is written like[^]+"新民生路5號", 高雄市 "鳳山區", maybe another place[^]+"民生路7號", 高雄市 "鳳山區"\n/);
   });
 
+  test("a name that's only the end of a longer one isn't told as the one asked for", async () => {
+    const { hosts, near } = await setup();
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "鼓山區", place: "新鼓山國小前" }, { district: "鼓山區", place: "捷運鼓山國小站", at: "1800" }]);
+    expect(await near("高雄鼓山國小")).toMatch(/"捷運鼓山國小站", 高雄市 "鼓山區"\n[^]+"新鼓山國小前", 高雄市 "鼓山區", maybe another place with a similar name\n/);
+  });
+
+  test("two places of one name stay apart, also when a third row of that name has no position", async () => {
+    const { hosts, near } = await setup();
+    const hall = { district: "鼓山區", place: "樣品活動中心", village: "樣品里" };
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ ...hall, lat: "", lng: "", at: "1600" }, { ...hall, lat: "22.6400" }, { ...hall, lat: "22.6900", at: "1800" }]);
+    expect((await near("高雄市鼓山區樣品活動中心")).match(/^"樣品活動中心"/gm)).toHaveLength(2);
+  });
+
   test("without a city, a name that starts like a district is only told there with a warning, or it asks", async () => {
     const { hosts, near } = await setup();
     hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "永安區", place: "樣品市場前" }, { district: "路竹區", place: "路竹火車站前" }]);
