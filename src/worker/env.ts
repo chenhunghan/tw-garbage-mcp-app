@@ -16,8 +16,8 @@ export interface Env {
 
 /**
  * Never change the names: another name is a new, empty object. Made close to
- * Taiwan, where the person and the cities' services are. It stays where it was
- * first made.
+ * Taiwan, where the person is. It stays where it was first made. Requests to the
+ * cities' services leave from the Worker (relay.ts).
  */
 const object = (env: Env, name: string) => env.GARBAGE.get(env.GARBAGE.idFromName(name), { locationHint: "apac-ne" });
 /** The one that does everything. */

@@ -49,7 +49,7 @@ A few times are in the small hours without that. Where the stops before and afte
 ## The live positions
 
 - **新北市** answered from abroad in 2 seconds. In the small hours it had one truck, whose report was 5 hours old. The city says that only trucks at work are in it, and that it's renewed every 2 minutes.
-- **臺中市** didn't answer from Europe within 3 minutes (December 2026). Whether it answers Cloudflare isn't known. The shape of its answer is known only from taiwan-garbage-truck-map.
+- **臺中市** didn't answer from Europe within 3 minutes (December 2026). On Cloudflare the requests are meant to leave from Taiwan (`placement` in `wrangler.jsonc`). Whether it answers those isn't known. The shape of its answer is known only from taiwan-garbage-truck-map.
 - A position older than 10 minutes isn't shown as live.
 - 高雄市 has a feed too, which taiwan-garbage-truck-map says answers only inside Taiwan. This program doesn't use it.
 

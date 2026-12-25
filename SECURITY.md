@@ -26,7 +26,7 @@ The place where you wait for the truck is probably where you live. So:
 
 The server asks for nothing by itself. "You ask" also means a reminder that you've set up in your assistant.
 
-They also see this program's name and version, and where the request comes from: your own internet address from your computer, or one of Cloudflare's. Cloudflare adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`. That name is one you chose, so don't choose your own name if you mind.
+They also see this program's name and version, and where the request comes from: your own internet address from your computer, or one of Cloudflare's, in Taiwan as far as Cloudflare keeps to it. Cloudflare adds a header, `CF-Worker`, with the domain your server is on, such as `<you>.workers.dev`. That name is one you chose, so don't choose your own name if you mind.
 
 It only reads. After 403 or 429 it leaves a service alone for an hour or 15 minutes, or as long as the service asks, up to a day. It fetches at most 40 files a day. It asks each city for its trucks at most 60 times an hour. An answer is used again for 45 seconds, but on your computer only by the same assistant, and on Cloudflare only until the server restarts.
 
@@ -50,7 +50,7 @@ The program has no address of its own: only the assistant that started it can ta
 
 **Who gets in.** Your PIN is asked for before an assistant is connected, and before the settings. After 5 wrong ones an address waits 15 minutes. After 50 in a day, from anywhere, no PIN works until some have aged out or you change it; connected assistants go on. A short PIN is only as good as these limits: choose one that isn't your birthday. After the PIN, the settings stay open in that browser for 15 minutes, or until you close them.
 
-**Where it's kept.** In a Durable Object that Cloudflare is asked to make close to Taiwan. That's a wish, not a promise. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you.
+**Where it's kept.** In a Durable Object that Cloudflare is asked to make close to Taiwan. That's a wish, not a promise. The requests leave from another part of your server, which Cloudflare is asked to run in Taiwan. They and the answers pass through it and aren't kept there. The list of connected assistants is in Cloudflare KV, which is worldwide and holds nothing about you.
 
 - Wrong PINs, connections and settings are encrypted (AES-256-GCM) with a key that the server makes and keeps in the same Cloudflare account. So this protects against a copy of the storage, not against someone in your account.
 - The internet addresses beside them are only hashed, without that key. Whoever has a copy of the storage can find an IPv4 address by trying them all.

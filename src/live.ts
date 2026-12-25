@@ -110,11 +110,12 @@ export class Live {
       this.kept.put(away, { until: this.now() + ms, why: said }, ms);
       return new Tell(said);
     };
-    const allowed = this.kept.allow({ what: `live ${city}`, most: PER_HOUR, ms: 60 * MINUTE });
+    const count = () => this.kept.allow({ what: `live ${city}`, most: PER_HOUR, ms: 60 * MINUTE });
+    const allowed = count();
     if (!allowed.ok) throw new Tell(`No live positions: this program asks for them ${PER_HOUR} times an hour at most.`);
     let answer: Answer;
     try {
-      answer = await this.send(URLS[city], LIMITS);
+      answer = await this.send(URLS[city], { ...LIMITS, again: () => count().ok });
     } catch (err) {
       if (err instanceof NoAnswer) throw no("didn't answer", AWAY_MS);
       throw err;

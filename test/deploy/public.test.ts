@@ -29,6 +29,10 @@ describe("the Deploy to Cloudflare button", () => {
     expect(wrangler.migrations).toEqual([{ tag: "v1", new_sqlite_classes: ["Garbage"] }]);
   });
 
+  test("asks the cities' services from Taiwan", () => {
+    expect(wrangler.placement).toEqual({ mode: "targeted", region: "gcp:asia-east1" });
+  });
+
   test("gives an address, and keeps no logs", () => {
     expect(wrangler.workers_dev).toBe(true);
     expect(wrangler.observability).toEqual({ enabled: false, logs: { enabled: false, invocation_logs: false } });

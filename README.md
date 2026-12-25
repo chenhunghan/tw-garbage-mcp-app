@@ -41,7 +41,7 @@ A house number doesn't have to be a stop: the nearest ones on the road are found
 
 ## What the data can't tell
 
-- **Live positions** exist only for New Taipei and Taichung. Taichung's service didn't answer from abroad when we tried in December 2026, so it may not answer a server on Cloudflare either. The answer then says so, and gives the plan.
+- **Live positions** exist only for New Taipei and Taichung. Taichung's service didn't answer from abroad when we tried in December 2026. On Cloudflare your server asks Cloudflare to send its requests from Taiwan, but nobody has seen yet whether Taichung's service answers those. When it doesn't, the answer says so, and gives the plan.
 - **Taipei and Kaohsiung have no weekdays in their data.** The rule for the whole city is used: no collection on Wednesday and Sunday.
 - **Kaohsiung** has one time for each place, and nothing about recycling.
 - **A few towns are missing**, such as 恆春鎮.
