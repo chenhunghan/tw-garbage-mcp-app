@@ -36,6 +36,13 @@ export async function read({ ms, bytes }: Limits, ask: (signal: AbortSignal) => 
   const whole = async (): Promise<Answer> => {
     const res = await ask(late.signal);
     if (!res) throw new NoAnswer();
+    const start = { status: res.status, headers: Object.fromEntries(res.headers), body: "" };
+    // A no is one as soon as it begins. Were its page lost on the way, the service would be asked again in spite of it
+    if (pauseOf(start, 0) !== undefined) {
+      // Nobody needs the page, so it doesn't matter how it ends
+      res.body?.cancel().catch(() => undefined);
+      return start;
+    }
     const decoder = new TextDecoder();
     let body = "";
     let size = 0;
@@ -43,7 +50,7 @@ export async function read({ ms, bytes }: Limits, ask: (signal: AbortSignal) => 
       if ((size += chunk.length) > bytes) throw new NoAnswer();
       body += decoder.decode(chunk, { stream: true });
     }
-    return { status: res.status, headers: Object.fromEntries(res.headers), body: body + decoder.decode() };
+    return { ...start, body: body + decoder.decode() };
   };
   try {
     // One that comes by way of the Worker's handler doesn't hear the signal
