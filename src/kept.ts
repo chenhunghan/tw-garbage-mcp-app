@@ -47,14 +47,14 @@ export class Kept {
   removeAll = (start: string): void => void this.db.run("DELETE FROM kept WHERE substr(name, 1, ?) = ?", start.length, start);
   whole = <T>(work: () => T): T => this.db.whole(work);
 
-  /** Counts one of each, or says how long to wait: all of them are checked before any is counted. */
+  /** Counts one of each, or says how long to wait: all of them are checked before any is counted. Each time counts until it's as old as the limit's time. */
   allow(...limits: Limit[]): { ok: true } | { ok: false; waitMs: number } {
     return this.whole(() => {
       const now = this.now();
-      const counts = limits.map((l) => ({ ...l, ...(this.get<{ count: number; until: number }>(`limit ${l.what}`) ?? { count: 0, until: now + l.ms }) }));
-      const full = counts.filter((c) => c.count >= c.most);
-      if (full.length) return { ok: false, waitMs: Math.max(...full.map((c) => c.until)) - now };
-      for (const c of counts) this.put(`limit ${c.what}`, { count: c.count + 1, until: c.until }, c.until - now);
+      const counts = limits.map((l) => ({ ...l, times: (this.get<number[]>(`times ${l.what}`) ?? []).filter((at) => at > now - l.ms) }));
+      const full = counts.filter((c) => c.times.length >= c.most);
+      if (full.length) return { ok: false, waitMs: Math.max(...full.map((c) => c.times.at(-c.most)! + c.ms)) - now };
+      for (const c of counts) this.put(`times ${c.what}`, [...c.times, now], c.ms);
       return { ok: true };
     });
   }
