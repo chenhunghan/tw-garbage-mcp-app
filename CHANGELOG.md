@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.2.0...tw-garbage-mcp-app-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* assistants may use this in routines, and are told to be proactive ([#6](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/6)) ([cb50731](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/cb50731112a416b17cc8158384caabbd708d2ab1))
+
+
+### Bug Fixes
+
+* a district's trucks and routes are that district's ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* a file has its own date, not the day it was fetched ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* a long round that goes on after midnight can be read to its end ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* after a reset, an assistant that's open goes on working ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* after midnight, a route shows last night's round while the truck is still out ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* one city's missing or broken file no longer hides the other cities ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* opening hours that aren't fully understood are no longer guessed ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* places, times and files that aren't certain are no longer told as if they were ([#4](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/4)) ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+* the limits on requests hold for any day and any hour ([164765d](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/164765d5f13f5aeeb00801e175a5ec0c0cbfc11b))
+
 ## [0.2.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.1.0...tw-garbage-mcp-app-v0.2.0) (2026-12-23)
 
 
