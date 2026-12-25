@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.3.1...tw-garbage-mcp-app-v0.4.0) (2026-12-25)
+
+
+### Features
+
+* on Cloudflare, ask the cities' services from Taiwan ([#9](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/9)) ([cebe780](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/cebe78030bd20a0cfcff975496dbebe3f1843421))
+
 ## [0.3.1](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.3.0...tw-garbage-mcp-app-v0.3.1) (2026-12-25)
 
 
