@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { openKept } from "../src/local/files.ts";
 import { call, computer } from "./support/computer.ts";
 import { onDisk, until } from "./support/setup.ts";
 
@@ -58,12 +59,28 @@ describe("the command", () => {
   test("reset deletes everything, also a damaged file", async () => {
     const pc = await computer();
     await call(await pc.assistant(), "when", { place: PLACE });
+    expect(onDisk(pc.folder)).toContain("keelung");
     expect(await pc.run(["reset"])).toMatchObject({ code: 0, stdout: expect.stringContaining("Everything it kept is deleted") });
-    expect(readdirSync(pc.folder)).toEqual([]);
+    expect(onDisk(pc.folder)).not.toContain("keelung");
+    const { database, close } = openKept(join(pc.folder, "data.sqlite"));
+    expect(["files", "kept"].flatMap((table) => database.all(`SELECT * FROM ${table}`))).toEqual([]);
+    close();
     writeFileSync(join(pc.folder, "data.sqlite"), "x".repeat(8192));
     expect(await pc.run([])).toMatchObject({ code: 1, stderr: expect.stringContaining("is damaged. Delete it with the command reset") });
     expect(await pc.run(["reset"])).toMatchObject({ code: 0 });
     expect(existsSync(join(pc.folder, "data.sqlite"))).toBe(false);
+  });
+
+  test("after a reset, an assistant that's open goes on: it fetches again", async () => {
+    const pc = await computer();
+    const open = await pc.assistant();
+    await call(open, "when", { place: PLACE });
+    expect(await pc.run(["reset"])).toMatchObject({ code: 0 });
+    expect(await call(open, "when", { place: "宜蘭縣三星鄉範例五路口" })).toContain('"範例五路口", 宜蘭縣');
+    expect(await call(open, "when", { place: PLACE })).toContain("17:35-17:36");
+    // And it shares what it has with the next one
+    expect(await call(await pc.assistant(), "when", { place: PLACE })).toContain("17:35-17:36");
+    expect(pc.hosts.asked).toEqual(["data-meta", "keelung", "data-meta", "yilan", "keelung"]);
   });
 
   test("an unknown word explains what there is, and touches nothing", async () => {

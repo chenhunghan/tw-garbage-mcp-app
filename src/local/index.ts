@@ -2,7 +2,6 @@
  * The command. Without a word after it, it's an MCP server on stdio for the
  * assistant that started it. The others are for the person, in a terminal.
  */
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import packageJson from "../../package.json" with { type: "json" };
@@ -12,7 +11,7 @@ import { send } from "../data/send.ts";
 import { Live } from "../live.ts";
 import { createServer } from "../server.ts";
 import { Tell } from "../tell.ts";
-import { locked, openFolder, openKept } from "./files.ts";
+import { clear, locked, openFolder, openKept } from "./files.ts";
 
 const HELP = `${packageJson.name} ${packageJson.version}, not made by a city or by taiwan-garbage-truck-map
 
@@ -42,7 +41,7 @@ function main(command: string | undefined): void {
       return runServer();
     case "reset": {
       const folder = openFolder();
-      for (const file of [FILE, `${FILE}-journal`, "fetch.lock"]) rmSync(join(folder, file), { force: true });
+      clear(join(folder, FILE));
       say(`Everything it kept is deleted from ${folder}.`);
       break;
     }
