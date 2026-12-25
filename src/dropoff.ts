@@ -61,7 +61,7 @@ function hoursIn(clause: string): [number, number][] | undefined {
 
 const DAYS = /周([一二三四五六日天])(?:至|到|~)周?([一二三四五六日天])|周([一二三四五六日天](?:、周?[一二三四五六日天])*)/;
 /** What's left when the days were read: more days, or days by another name. National holidays are among the exceptions that the note has */
-const MORE_DAYS = /#[、及和與~至到]*[一二三四五六日天](?!般)|周[一二三四五六日天]|平日|(?<!國定)假日|周末|周休|工作日|上班日|六[、及和與]?日/;
+const MORE_DAYS = /#[、及和與~至到]*[一二三四五六日天](?!般)|周[一二三四五六日天]|平日|(?<!國定)假日|周末|周休|工作日|上班日|周\d|六日|[一二三四五六][、及和與~至到][一二三四五六日天]/;
 /** "周一、二、四", "周三、周日", "周一至周六", "周六至周一". Zero when it names none, undefined when it says more than this reads. */
 function daysIn(clause: string): number | undefined {
   const [said = "", from, to, list = ""] = DAYS.exec(clause) ?? [];

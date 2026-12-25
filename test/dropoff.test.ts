@@ -69,7 +69,7 @@ describe("the files", () => {
 });
 
 test("weekends and working days by another name aren't taken for every day", () => {
-  for (const note of ["週末08:00~12:00", "08:00~17:00，周末休息", "08:00~17:00，六、日休息", "08:00~17:00(六日不開放)", "工作日08:00~17:00", "上班日08:00~17:00", "08:00~17:00，周休二日"]) expect(openingHours(note), note).toBeUndefined();
+  for (const note of ["週末08:00~12:00", "08:00~17:00，周末休息", "08:00~17:00，六、日休息", "08:00~17:00(六日不開放)", "工作日08:00~17:00", "上班日08:00~17:00", "08:00~17:00，周休二日", "週1至週5 08:00~17:00", "星期１、３、５ 08:00~17:00", "08:00~17:00，週7休息", "08:00~17:00(一至五)"]) expect(openingHours(note), note).toBeUndefined();
   expect(openingHours("08:00~17:00，國定假日休息")).toEqual([{ days: 127, hours: [[480, 1020]] }]);
   expect(openingHours("週六、日08:00~12:00")).toEqual([{ days: 96, hours: [[480, 720]] }]);
 });
