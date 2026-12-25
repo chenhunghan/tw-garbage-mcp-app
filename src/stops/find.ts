@@ -188,7 +188,9 @@ export function find(stops: readonly Stop[], texts: readonly string[], asked: As
 
   const inside = asked.district ? all.filter((i) => plain(stops[i]!.district) === asked.district) : all;
   const [first = "", ...others] = asked.words;
-  for (const { pool, words } of [{ pool: all, words: [asked.text] }, ...(asked.cut ? [{ pool: all, words: [asked.cut + first, ...others] }] : []), { pool: inside, words: asked.words }]) {
+  // 市場 in 永安區 isn't 永安市場 when nobody said that it's there
+  const enough = !(asked.guess && asked.cut);
+  for (const { pool, words } of [{ pool: all, words: [asked.text] }, ...(asked.cut ? [{ pool: all, words: [asked.cut + first, ...others] }] : []), ...(enough ? [{ pool: inside, words: asked.words }] : [])]) {
     const at = having(pool, words);
     const right = (i: number) => own(words)(i) && follows(texts[i]!, words);
     if (at.some(right)) return told(at, right);

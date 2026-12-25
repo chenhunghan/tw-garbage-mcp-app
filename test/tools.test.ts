@@ -169,9 +169,11 @@ Data: 新北市's open data through garbage.yukai.dev, compared with the city's 
 
   test("without a city, a name that starts like a district is only told there with a warning, or it asks", async () => {
     const { hosts, near } = await setup();
-    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "永安區", place: "樣品市場前" }, { district: "路竹區", place: "路竹火車站前" }]);
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "永安區", place: "樣品市場前" }, { district: "永安區", place: "市場前" }, { district: "路竹區", place: "路竹火車站前" }]);
     await expect(near("永安市場")).rejects.toThrow('Which city or county is "永安市場" in? "永安" is a district in 高雄市, but this can be a place somewhere else. Say it with `city`');
     await expect(near("仁愛國小")).rejects.toThrow('"仁愛" is a district in 基隆市 and 南投縣, but');
+    // Said with its city, what's left of the name is enough
+    expect(await near("高雄永安市場")).toContain('"市場前"');
     expect(await near("路竹火車站")).toMatch(/No city was said, so this is "路竹火車站" in "路竹區", 高雄市\. If another is meant, say the city with `city`\.\n\n"路竹火車站前"/);
     expect(await near("高雄路竹火車站")).not.toContain("No city was said");
   });
