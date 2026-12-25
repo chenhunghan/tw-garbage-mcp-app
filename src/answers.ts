@@ -169,7 +169,7 @@ export class Answers {
       for (const { stop } of due.filter((d) => d.city === city)) {
         const truck = trucks.find((t) => t.key === keyOf(city, stop.route) && now - t.at <= MOST_AGE_MS);
         const round = truck && this.round(files.get(city)!.value.stops, stop.route, day);
-        lines.set(stop, [truck ? `  Live: ${sayTruck(truck, now)}, ${sayMetres(metres(truck, stop))} from this stop in a straight line.${this.along(truck, round!, minutes)}` : "  Live: no truck on this route has reported in the last 10 minutes. That doesn't mean that it won't come."]);
+        lines.set(stop, [truck ? `  Live: ${sayTruck(truck, now)}${Number.isNaN(stop.lat) ? "" : `, ${sayMetres(metres(truck, stop))} from this stop in a straight line`}.${this.along(truck, round!, minutes)}` : "  Live: no truck on this route has reported in the last 10 minutes. That doesn't mean that it won't come."]);
       }
     }
     return { lines, note };
@@ -271,18 +271,21 @@ export class Answers {
     if (from) all.sort((a, b) => a.metres! - b.metres!);
     const far = (m: number | undefined) => (m === undefined ? "" : `, ${sayMetres(m)} away`);
     let lines: string[];
+    let unsure = "";
     if (what === "sites") {
       let sites = (all as { x: ReturnType<typeof SITES.read>[number]; metres: number | undefined }[]).map((s) => ({ ...s, state: openNow(s.x, clockNow) }));
+      const unread = sites.filter((s) => !s.state).length;
       if (openOnly) sites = sites.filter((s) => s.state?.open);
+      if (openOnly && unread) unsure = `${count(unread, "site")} there ${unread === 1 ? "has" : "have"} hours that aren't understood. Ask again without open_only to see the city's note.`;
       all = sites;
-      lines = sites.slice(0, limit).map(({ x, metres: m, state }) => `- ${quote(x.name)}, ${quote(x.address)}${far(m)}: ${state?.text ?? "its hours aren't understood, see the note"}. Takes ${and(x.accepts)}${x.foodOnly ? ", on Wednesday and Sunday only" : ""}. The city's note: ${quote(x.note)}${x.phone ? `. Phone ${quote(x.phone)}` : ""}`);
+      lines = sites.slice(0, limit).map(({ x, metres: m, state }) => `- ${quote(x.name)}, ${quote(x.address)}${far(m)}: ${state?.text ?? (x.note ? "its hours aren't understood, see the note" : "the data doesn't say when it's open")}. Takes ${and(x.accepts)}${x.foodOnly ? ", on Wednesday and Sunday only" : ""}. ${x.note ? `The city's note: ${quote(x.note)}` : "The city has no note"}${x.phone ? `. Phone ${quote(x.phone)}` : ""}`);
     } else {
       lines = (all as { x: ReturnType<typeof BINS.read>[number]; metres: number | undefined }[]).slice(0, limit).map(({ x, metres: m }) => `- ${quote(x.address)}, ${quote(x.district)}${far(m)}${x.venue && x.note ? ` (${quote(x.note)})` : ""}`);
     }
-    if (!lines.length) return `${header(now)} ${openOnly ? "None of Taipei's drop-off sites there is open now, or their hours aren't understood. Ask again without open_only." : `The data has none in ${quote(district ?? "")}.`}`;
+    if (!lines.length) return `${header(now)} ${openOnly ? `None of Taipei's drop-off sites there is open now${unsure ? `, as far as their hours are understood. ${unsure}` : ". Ask again without open_only to see when they open."}` : `The data has none in ${quote(district ?? "")}.`}`;
     const title = what === "sites" ? "Places where people in Taipei can bring their waste themselves" : "Public bins in Taipei, for what people carry on the street (household waste in them is fined)";
     const day = (at: number) => sayMoment(at).slice(0, -6);
-    return [header(now), `${title}${said}.`, lines.join("\n"), all.length > limit ? `${all.length - limit} more not shown.` : "", what === "sites" ? "Holidays and typhoons change the hours. The note has the exceptions." : "", `Data: Taipei's open data through garbage.yukai.dev, compared with the city's on ${day(file.checked)}.${file.old ? ` It may be out of date. ${file.old}` : ""} Only Taipei has this.`].filter(Boolean).join("\n\n");
+    return [header(now), `${title}${said}.`, lines.join("\n"), unsure, all.length > limit ? `${all.length - limit} more not shown.` : "", what === "sites" ? "Holidays and typhoons change the hours. The note has the exceptions." : "", `Data: Taipei's open data through garbage.yukai.dev, compared with the city's on ${day(file.checked)}.${file.old ? ` It may be out of date. ${file.old}` : ""} Only Taipei has this.`].filter(Boolean).join("\n\n");
   }
 
   /** Where distances in Taipei are measured from. The bins and sites have no places of their own to search by, but the truck stops do. */

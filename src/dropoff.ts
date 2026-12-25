@@ -52,29 +52,45 @@ const same = (text: string): string =>
     .replace(/週|星期|禮拜/g, "周")
     .replace(/\s/g, "");
 
-function hoursIn(clause: string): [number, number][] {
+/** Undefined when it has times that aren't read: over midnight, or without an end. */
+function hoursIn(clause: string): [number, number][] | undefined {
   const found = [...clause.matchAll(/(\d{1,2}):(\d{2})~(\d{1,2}):(\d{2})/g)].map((m): [number, number] => [Number(m[1]) * 60 + Number(m[2]), Number(m[3]) * 60 + Number(m[4])]);
-  return found.filter(([from, to]) => to > from && to <= 1440);
-}
-/** "周一、二、四", "周三、周日", "周一至周六". Zero when it names none. */
-function daysIn(clause: string): number {
-  const span = /周([一二三四五六日天])(?:至|到|~)周?([一二三四五六日天])/.exec(clause);
-  if (span) return Array.from({ length: 7 }, (_, i) => 1 << i).filter((d) => d >= dayBit(span[1]!) && d <= dayBit(span[2]!)).reduce((a, b) => a | b, 0);
-  return bits(/周([一二三四五六日天](?:、周?[一二三四五六日天])*)/.exec(clause)?.[1] ?? "");
+  const times = clause.match(/\d{1,2}:\d{2}|\d[點時](?!段)/g) ?? [];
+  return times.length === found.length * 2 && found.every(([from, to]) => to > from && to <= 1440) ? found : undefined;
 }
 
-/** Undefined when it has no times, or times on days that can't be told. */
+const DAYS = /周([一二三四五六日天])(?:至|到|~)周?([一二三四五六日天])|周([一二三四五六日天](?:、周?[一二三四五六日天])*)/;
+/** What's left when the days were read: more days, or days by another name. National holidays are among the exceptions that the note has */
+const MORE_DAYS = /#[、及和與~至到]*[一二三四五六日天](?!般)|周[一二三四五六日天]|平日|(?<!國定)假日/;
+/** "周一、二、四", "周三、周日", "周一至周六", "周六至周一". Zero when it names none, undefined when it says more than this reads. */
+function daysIn(clause: string): number | undefined {
+  const [said = "", from, to, list = ""] = DAYS.exec(clause) ?? [];
+  if (MORE_DAYS.test(said ? clause.replace(said, "#") : clause)) return undefined;
+  if (!from || !to) return bits(list);
+  const [first, last] = [from, to].map((c) => WEEK.indexOf(c === "天" ? "日" : c)) as [number, number];
+  return Array.from({ length: ((last - first + 7) % 7) + 1 }, (_, i) => 1 << ((first + i) % 7)).reduce((a, b) => a | b, 0);
+}
+/** Days that are named because it's closed then */
+const CLOSED = /除|休|停(?!車)|不開|未開/;
+
+/** Undefined when it has no times, or something about its days or times that isn't understood. */
 export function openingHours(note: string, usual = EVERY_DAY): Rule[] | undefined {
-  let closed = 0;
+  let closed: number | undefined = 0;
   // 「(每周三、日、颱風天、停班日暫停開放)」: closed on these, whatever the rest says
-  const text = same(note).replace(/\(每?周([^)]*)暫停開放\)/, (_, inner: string) => ((closed = bits(/^[一二三四五六日天](?:、[一二三四五六日天])*/.exec(inner)?.[0] ?? "")), ""));
+  const text = same(note).replace(/\(每?(周[^)]*)暫停開放\)/, (_, inner: string) => ((closed = daysIn(inner)), ""));
+  if (closed === undefined) return undefined;
   const rules: Rule[] = [];
   let named = 0;
+  let everyDay = false;
   for (const clause of text.split(/[，,；;。]/)) {
     const hours = hoursIn(clause);
+    const said = daysIn(clause);
+    if (!hours || said === undefined || (said && (!hours.length || CLOSED.test(clause)))) return undefined;
     if (!hours.length) continue;
     // 「其餘開放時間」: on the other days
-    const days = (/其餘|其他時間/.test(clause) && named ? EVERY_DAY & ~named : daysIn(clause) || usual) & ~closed;
+    const others = named && /其餘|其他時間/.test(clause);
+    const days = (others ? EVERY_DAY & ~named : said || usual) & ~closed;
+    everyDay ||= !others && !said;
     if (!days) return undefined;
     named |= days;
     const had = rules.find((r) => r.days === days);
@@ -83,7 +99,8 @@ export function openingHours(note: string, usual = EVERY_DAY): Rule[] | undefine
   }
   // Some say the same hours twice
   for (const rule of rules) rule.hours = rule.hours.sort((a, b) => a[0] - b[0]).filter((h, i, all) => String(h) !== String(all[i - 1]));
-  return rules.length ? rules : undefined;
+  // Hours without days beside hours with days: for every day, or only for those?
+  return rules.length && !(everyDay && rules.length > 1) ? rules : undefined;
 }
 
 /** Everything, unless it says 「僅收受…」. */

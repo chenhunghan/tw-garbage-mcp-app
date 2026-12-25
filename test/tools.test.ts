@@ -45,6 +45,14 @@ Data: 新北市's open data through garbage.yukai.dev, compared with the city's 
     expect(await near("板橋區範例路一段188巷11弄62號")).toContain("Live: no truck on this route has reported in the last 10 minutes. That doesn't mean that it won't come.");
   });
 
+  test("a stop without a position has no distance to its truck", async () => {
+    const { hosts, clock, near } = await setup();
+    const file = hosts.files["new-taipei-trash-collection-points"]!;
+    hosts.files["new-taipei-trash-collection-points"] = JSON.stringify((JSON.parse(file) as { name: string }[]).map((r) => (r.name === "範例路一段100號" ? { ...r, latitude: "" } : r)));
+    hosts.trucks[NEW_TAIPEI] = [truckIn("new-taipei", { at: clock.now, lat: 25.02, lng: 121.466 })];
+    expect(await near("板橋區範例路一段100號")).toMatch(/Live: "XXX-0001" reported less than a minute ago near "新北市板橋區範例路一段100號"\. That's at or near its stop "範例路一段188巷口"/);
+  });
+
   test("nothing is asked of the live service when no truck is due", async () => {
     const { hosts, near } = await setup("2026-12-24T10:00");
     await near("板橋區範例路一段188巷口");
@@ -296,8 +304,16 @@ describe("Taipei's sites and bins", () => {
     expect(text).toContain('Places where people in Taipei can bring their waste themselves, the nearest first. Distances are from the truck stop "範例北路1段8號前", "士林區".\n\n- "範例", "臺北市士林區範例北路1段211之3號", about 240 m away: open now until 22:00. Takes garbage, recycling and food scraps. The city\'s note: "周三、周日開放時間為06：00~16：00，其餘開放時間為06：00~22：00". Phone "(02)00000001"');
     expect(text).toContain("closed now, opens tomorrow 08:00. Takes garbage.");
     expect(text).toContain("2 more not shown.");
-    expect(await answers.dropoff({ what: "sites", place: "中山區", openOnly: true })).toContain("None of Taipei's drop-off sites there is open now");
-    expect(await answers.dropoff({ what: "sites", place: "中山區" })).toContain("its hours aren't understood, see the note. Takes");
+    expect(await answers.dropoff({ what: "sites", place: "中山區", openOnly: true })).toContain("None of Taipei's drop-off sites there is open now, as far as their hours are understood. 1 site there has hours that aren't understood. Ask again without open_only to see the city's note.");
+    expect(await answers.dropoff({ what: "sites", place: "士林區範例北路一段8號", openOnly: true })).toMatch(/open now until 22:00[^]+\n\n1 site there has hours that aren't understood/);
+    expect(await answers.dropoff({ what: "sites", place: "中山區" })).toContain("its hours aren't understood, see the note. Takes garbage, recycling and food scraps. The city's note: \"請洽現場人員\"");
+  });
+
+  test("a sentence about the hours that isn't understood is told as it is", async () => {
+    const { hosts, answers } = await setup();
+    const note = (text: string) => (hosts.files["taipei-dropoff"] = hosts.files["taipei-dropoff"]!.replace(/(周三、周日開放|每日)[^"]+/, text));
+    note("每日06：00~21：00，周三公休");
+    expect(await answers.dropoff({ what: "sites", place: "士林區" })).toContain('its hours aren\'t understood, see the note. Takes garbage, recycling and food scraps. The city\'s note: "每日06：00~21：00，周三公休"');
   });
 
   test("bins near a position", async () => {
