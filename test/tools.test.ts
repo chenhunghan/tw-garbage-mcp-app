@@ -242,6 +242,17 @@ describe("a route", () => {
     expect(await route()).toContain("today, Sat 26 Dec: 2 stops.");
   });
 
+  test("a long round that goes on after midnight can be read to its end", async () => {
+    const { hosts, answers } = await setup();
+    const at = (n: number) => `${22 + Math.floor(n / 60)}${String(n % 60).padStart(2, "0")}`;
+    hosts.files["tainan-trash-collection-points"] = rows("tainan", Array.from({ length: 160 }, (_, n) => ({ district: "東區", place: `樣品路${n + 1}號`, at: at(n), seq: n + 1 })));
+    const route = (more: { after?: string } = {}) => answers.route({ city: "tainan", route: "A", ...more });
+    const cut = /with after "(.+)" for the 10 that follow/.exec(await route());
+    const rest = await route({ after: cut![1]! });
+    expect(rest).toMatch(/160 stops, 11 of them from 24:29 on\.\n\nCollected: garbage\.\n\n00:29 after midnight "樣品路150號"\n[^]+\n00:39 after midnight "樣品路160號"\n/);
+    expect(rest).not.toContain("Cut off here");
+  });
+
   test("what differs from the rest is said at the stop, and a time that can't be right is left out", async () => {
     const { answers } = await setup();
     expect(await answers.route({ city: "taichung", route: "900-XX", day: "Mon" })).toContain('Collected, where nothing else is said: garbage and recycling.\n\n15:25 "範例路一段143號"\n15:35 "範例路一段81號"\n19:05-19:10 "樣品路二段9號" (garbage)');

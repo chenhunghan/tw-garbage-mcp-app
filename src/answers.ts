@@ -9,7 +9,7 @@ import { type Kind, KINDS, readStops, type Stop } from "./stops/read.ts";
 import { kindsOn } from "./stops/schedule.ts";
 import { plain } from "./stops/text.ts";
 import { Tell } from "./tell.ts";
-import { clock, DAY_MINUTES, inTaiwan, sayDay, sayMoment, weekday, weekdayName } from "./when.ts";
+import { clock, DAY_MINUTES, inTaiwan, pastMidnight, sayDay, sayMoment, weekday, weekdayName } from "./when.ts";
 
 export interface Where {
   place?: string;
@@ -220,7 +220,7 @@ export class Answers {
     const kindsAt = (s: Stop) => and(kindsOn(s, weekday(day)));
     const usual = most(shown.map(kindsAt));
     const lines = shown.map((s) => `${sayTime(s)} ${quote(s.place)}${kindsAt(s) === usual ? "" : ` (${kindsAt(s)})`}`);
-    const cut = round.length > shown.length ? `Cut off here. Ask again with after "${clock(shown.at(-1)!.at)}" for the ${round.length - shown.length} that follow.` : "";
+    const cut = round.length > shown.length ? `Cut off here. Ask again with after "${pastMidnight(shown.at(-1)!.at)}" for the ${round.length - shown.length} that follow.` : "";
     let live = "";
     if (named === "today" && isLive(city) && whole.length) {
       const trucks = await this.live.trucks(city).catch((err: unknown) => {
