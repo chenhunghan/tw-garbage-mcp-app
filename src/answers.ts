@@ -199,17 +199,23 @@ export class Answers {
     if (!name) throw new Tell(`${CITIES[city].name} has no route like ${quote(route.slice(0, 60))}${district ? ` in ${quote(district)}` : ""} in the data. garbage_when tells the routes that come to a place.`);
     if (like.length > 1) throw new Tell(`${like.length} routes are like ${quote(route.slice(0, 60))}. Which one? ${like.slice(0, 30).map(quote).join(", ")}${like.length > 30 ? " and more" : ""}`);
 
-    const all = stops.filter((s) => s.route === name);
+    const called = stops.filter((s) => s.route === name);
+    const own = called.filter((s) => !district || plain(s.district) === plain(district));
+    // Two districts with the same places in the order have a route each. One route through both stays whole
+    const orders = new Set(own.map((s) => s.order).filter(Boolean));
+    const other = called.filter((s) => !own.includes(s));
+    const all = other.some((s) => orders.has(s.order)) ? own : called;
+    const left = all === own && other.length ? `The route of the same name in ${and([...new Set(other.map((s) => quote(s.district)))])} isn't here.` : "";
     const odd = all.filter((s) => s.odd);
     // After midnight last night's round can still be out
-    const night = named === "today" && this.round(stops, name, asked - 1).some((s) => (s.until ?? s.at) - DAY_MINUTES >= today.minutes) ? DAY_MINUTES : 0;
+    const night = named === "today" && this.round(all, name, asked - 1).some((s) => (s.until ?? s.at) - DAY_MINUTES >= today.minutes) ? DAY_MINUTES : 0;
     const day = night ? asked - 1 : asked;
-    const whole = this.round(stops, name, day);
+    const whole = this.round(all, name, day);
     const [hours, minutes] = (after ?? "00:00").split(":").map(Number) as [number, number];
     const from = after === undefined ? 0 : hours * 60 + minutes + (hours < 6 ? night : 0);
     const round = whole.filter((s) => s.at >= from);
     const shown = round.slice(0, MOST_STOPS);
-    const title = `Route ${quote(name)}, ${CITIES[city].name} ${[...new Set(all.map((s) => quote(s.district)))].slice(0, 6).join(", ")}, ${night ? "last night's round, which is still out, " : named === "today" || named === "tomorrow" ? `${named}, ` : "on "}${sayDay(day)}: ${whole.length ? count(whole.length, "stop") : "no collection on that day"}${after !== undefined && whole.length ? `, ${round.length} of them from ${after} on` : ""}.${night && this.round(stops, name, asked).length ? ` For the next one, ask with day "${weekdayName(weekday(asked))}".` : ""}`;
+    const title = `Route ${quote(name)}, ${CITIES[city].name} ${[...new Set(all.map((s) => quote(s.district)))].slice(0, 6).join(", ")}, ${night ? "last night's round, which is still out, " : named === "today" || named === "tomorrow" ? `${named}, ` : "on "}${sayDay(day)}: ${whole.length ? count(whole.length, "stop") : "no collection on that day"}${after !== undefined && whole.length ? `, ${round.length} of them from ${after} on` : ""}.${night && this.round(all, name, asked).length ? ` For the next one, ask with day "${weekdayName(weekday(asked))}".` : ""}`;
     // What most stops have is said once
     const kindsAt = (s: Stop) => and(kindsOn(s, weekday(day)));
     const usual = most(shown.map(kindsAt));
@@ -225,7 +231,7 @@ export class Answers {
       live = typeof trucks === "string" ? trucks : truck ? `Live: ${sayTruck(truck, now)}.${this.along(truck, whole, today.minutes + night)}` : "Live: its truck hasn't reported in the last 10 minutes.";
     }
     const gaps = odd.length ? `Left out, because their time in the data can't be right: ${odd.map((s) => quote(s.place)).join(", ")}.` : "";
-    return [header(now), title, live, usual && `Collected${lines.some((l) => l.endsWith(")")) ? ", where nothing else is said" : ""}: ${usual}.`, lines.join("\n"), cut, gaps, PLAN, about(city, file, { live: true })].filter(Boolean).join("\n\n");
+    return [header(now), [title, left].filter(Boolean).join(" "), live, usual && `Collected${lines.some((l) => l.endsWith(")")) ? ", where nothing else is said" : ""}: ${usual}.`, lines.join("\n"), cut, gaps, PLAN, about(city, file, { live: true })].filter(Boolean).join("\n\n");
   }
 
   async trucks({ city, district, route }: { city: LiveCity; district?: string; route?: string }): Promise<string> {
@@ -236,15 +242,21 @@ export class Answers {
     const last = Math.max(...all.map((t) => t.at));
     if (!fresh.length) return `${header(now)} No truck in ${CITIES[city].name} has reported a position in the last 10 minutes.${all.length ? ` The newest report is from ${sayMoment(last)}.` : ""}`;
     const file = await this.files.get(stopsOf(city));
-    const routes = new Map<string, Stop>();
-    for (const s of file.value.stops) routes.set(keyOf(city, s.route), s);
+    // In Taichung a route is a number plate, and goes through several districts
+    const routes = new Map<string, { route: string; districts: Set<string> }>();
+    for (const { route: name, district: d } of file.value.stops) {
+      const key = keyOf(city, name);
+      const had = routes.get(key);
+      if (had) had.districts.add(d);
+      else routes.set(key, { route: name, districts: new Set([d]) });
+    }
     const wanted = fresh.filter((t) => {
       const known = routes.get(t.key);
-      return (!district || plain(t.near).includes(plain(district)) || (known && plain(known.district) === plain(district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
+      return (!district || plain(t.near).includes(plain(district)) || [...(known?.districts ?? [])].some((d) => plain(d) === plain(district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
     });
     const lines = wanted.slice(0, MOST_TRUCKS).map((t) => {
       const known = routes.get(t.key);
-      return `- ${sayTruck(t, now)}, ${known ? `route ${quote(known.route)}, ${quote(known.district)}.${this.along(t, this.round(file.value.stops, known.route, day), minutes)}` : "on a route that isn't in the plan."}`;
+      return `- ${sayTruck(t, now)}, ${known ? `route ${quote(known.route)}, ${[...known.districts].map(quote).join(", ")}.${this.along(t, this.round(file.value.stops, known.route, day), minutes)}` : "on a route that isn't in the plan."}`;
     });
     const title = `${count(wanted.length, "truck")} in ${CITIES[city].name} reported a position in the last 10 minutes${district || route ? ` for ${and([district, route].filter((x): x is string => !!x).map(quote))}` : ""}${wanted.length > MOST_TRUCKS ? `. The ${MOST_TRUCKS} newest reports are shown: ask for a district or a route` : ""}.`;
     return [header(now), title, lines.join("\n"), "Times of stops are the plan. A truck that isn't here may only have no signal."].filter(Boolean).join("\n\n");
