@@ -22,6 +22,22 @@ describe("a feed", () => {
     expect(() => trucksIn("new-taipei", '{"message":"no"}')).toThrow();
   });
 
+  test.each(["new-taipei", "taichung"] as const)("rows of another shape aren't read as no trucks: %s", (city) => {
+    const row = truckIn(city, { at: NOW, lat: 25.02, lng: 121.466 }) as object as Record<string, string>;
+    const read = (...rows: object[]) => trucksIn(city, JSON.stringify(rows));
+    for (const name of ["car", "time", ...(city === "taichung" ? ["X", "Y"] : ["lineid", "longitude", "latitude"])]) {
+      const { [name]: value, ...rest } = row;
+      expect(() => read({ ...rest, renamed: value }), name).toThrow("No row");
+      // One such row among others is only left out
+      expect(read({ ...rest, renamed: value }, row), name).toHaveLength(1);
+    }
+    expect(() => read({ ...row, time: "2026-12-24 18:45" })).toThrow("No row");
+    // No trucks, or none with a signal or on a route, is an answer
+    expect(read()).toEqual([]);
+    expect(read(truckIn(city, { at: NOW, lat: 0, lng: 0 }))).toEqual([]);
+    if (city === "new-taipei") expect(read({ ...row, lineid: "" })).toEqual([]);
+  });
+
   test("a truck is joined to its route by number in New Taipei, by plate in Taichung", () => {
     const [truck] = trucksIn("taichung", JSON.stringify([truckIn("taichung", { at: NOW, car: "900XX", lat: 24.145, lng: 120.6763 })]));
     expect(truck!.key).toBe(keyOf("taichung", "900-XX"));
@@ -63,6 +79,7 @@ describe("the service", () => {
   test.each([
     ["doesn't answer", "hang up", "didn't answer", 15],
     ["answers with a page", { body: "<html>Request Rejected</html>" }, "answered with something else", 15],
+    ["answers in another shape", { body: '[{"plate":"900-XX","lat":"24.1","lng":"120.6"}]' }, "answered with something else", 15],
     ["fails", { status: 502 }, "answered with something else", 15],
     ["says no", { status: 403 }, "turned this program's request away", 60],
     ["says it's too much", { status: 429, headers: { "Retry-After": "3600" } }, "turned this program's request away", 60],
