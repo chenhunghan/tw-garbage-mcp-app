@@ -8,6 +8,10 @@ import { NEW_TAIPEI, TAICHUNG } from "./emulator/hosts.ts";
 import { truckIn } from "./emulator/samples.ts";
 import { fakeHosts, memory } from "./support/setup.ts";
 
+/** Rows in the place of a city's file */
+const rows = (city: "kaohsiung" | "tainan", all: { district: string; place: string; at?: string; village?: string; lat?: string; lng?: string; route?: string; seq?: number }[]): string =>
+  JSON.stringify(all.map(({ district, place, at = "1700", village = "", lat = "22.6400", lng = "120.3000", route = "A", seq = 1 }) => ({ [city === "kaohsiung" ? "area" : "district"]: district, village, route, seq, location: place, arrivalTime: at, latitude: lat, longitude: lng, collectionType: "garbage", garbageDays: "12456" })));
+
 async function setup(moment = "2026-12-24T18:45") {
   const hosts = await fakeHosts();
   const clock = { now: Date.parse(`${moment}:00+08:00`) };
@@ -98,6 +102,65 @@ Data: 新北市's open data through garbage.yukai.dev, compared with the city's 
     expect(await answers.near({ latitude: 25.1, longitude: 121.5251, radius: 100 })).toContain("No stop is within 100 m. This is the nearest.\n\n\"範例北路1段40號\"");
     await expect(answers.near({ latitude: 25.1 })).rejects.toThrow("both latitude and longitude");
     await expect(answers.near({ latitude: 23, longitude: 119 })).rejects.toThrow("isn't near any stop in Taiwan");
+  });
+
+  test("the words beside a position don't lead to another city", async () => {
+    const { hosts, answers } = await setup();
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "永安區", place: "樣品路1號" }]);
+    // 中山區 is in Taipei too, and 永安市場 is a station in New Taipei
+    expect(await answers.near({ place: "中山區範例路1號", latitude: 25.13, longitude: 121.74 })).toContain('"範例路1號", 基隆市 "中山區", about 10 m away');
+    expect(await answers.near({ place: "永安市場", latitude: 25.02, longitude: 121.466 })).toContain('"範例路一段188巷口", 新北市');
+    expect(await answers.near({ city: "taipei", latitude: 25.13, longitude: 121.74 })).toContain("The data has no stop within 3 km of there (台北市).");
+  });
+
+  test("places of one name are told apart, and two trucks at one of them together", async () => {
+    const { hosts, answers, near } = await setup();
+    const place = "活動中心前";
+    const file = (second: object) => rows("tainan", [{ district: "南區", place, village: "甲里", lat: "22.9600", lng: "120.1800" }, { district: "南區", place, village: "甲里", at: "1930", ...second }]);
+    const blocks = (text: string) => text.split("\n\n").filter((b) => b.startsWith(`"${place}"`));
+    hosts.files["tainan-trash-collection-points"] = file({ village: "乙里", lat: "22.9605", lng: "120.1800" });
+    hosts.dates["tainan"] = hosts.dates["yilan"];
+    expect(blocks(await near("台南市南區活動中心"))).toEqual([expect.stringMatching(/"南區 甲里"\n- 17:00[^]*\n- 19:30/)]);
+    for (const [second, title] of [
+      [{ village: "乙里", lat: "22.9780", lng: "120.1900" }, '"活動中心前", 台南市 "南區 乙里"\n- 19:30'],
+      [{ village: "乙里", lat: "", lng: "" }, '"活動中心前", 台南市 "南區 乙里"\n- 19:30'],
+      [{ lat: "22.9780", lng: "120.1900" }, '"活動中心前", 台南市 "南區 甲里", at 22.97800, 120.19000\n- 19:30'],
+    ] as const) {
+      const other = await setup();
+      other.hosts.files["tainan-trash-collection-points"] = file(second);
+      const told = blocks(await other.near("台南市南區活動中心"));
+      expect(told).toEqual([expect.not.stringContaining("19:30"), expect.stringContaining(title)]);
+    }
+    const far = await setup();
+    far.hosts.files["tainan-trash-collection-points"] = file({ village: "乙里", lat: "22.9780", lng: "120.1900" });
+    expect(await far.answers.near({ latitude: 22.9565, longitude: 120.18 })).not.toContain("19:30");
+    expect(await answers.near({ latitude: 22.96, longitude: 120.18 })).toContain("19:30");
+  });
+
+  test("another road than the one asked for is never told as if it were that one", async () => {
+    const { hosts, near } = await setup();
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "鼓山區", place: "臨海一路23號" }, { district: "鼓山區", place: "鼓山一路20號" }, { district: "鳳山區", place: "新民生路5號", at: "1600" }, { district: "鳳山區", place: "民生路7號" }]);
+    expect(await near("高雄市鼓山一路")).not.toContain("臨海一路");
+    expect(await near("高雄市鼓山一路23號")).toMatch(/Nothing in the data is written like "高雄市鼓山一路23號"\. These were found with "鼓山一路"[^]+"鼓山一路20號"/);
+    expect(await near("鳳山民生路")).toMatch(/Taiwan\.\n\n"民生路7號", 高雄市 "鳳山區"\n[^]+"新民生路5號", 高雄市 "鳳山區", maybe another place with a similar name\n/);
+    expect(await near("鳳山民生路5號")).toMatch(/Nothing in the data is written like[^]+"新民生路5號", 高雄市 "鳳山區", maybe another place[^]+"民生路7號", 高雄市 "鳳山區"\n/);
+  });
+
+  test("without a city, a name that starts like a district is only told there with a warning, or it asks", async () => {
+    const { hosts, near } = await setup();
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "永安區", place: "樣品市場前" }, { district: "路竹區", place: "路竹火車站前" }]);
+    await expect(near("永安市場")).rejects.toThrow('Which city or county is "永安市場" in? "永安" is a district in 高雄市, but this can be a place somewhere else. Say it with `city`');
+    await expect(near("仁愛國小")).rejects.toThrow('"仁愛" is a district in 基隆市 and 南投縣, but');
+    expect(await near("路竹火車站")).toMatch(/No city was said, so this is "路竹火車站" in "路竹區", 高雄市\. If another is meant, say the city with `city`\.\n\n"路竹火車站前"/);
+    expect(await near("高雄路竹火車站")).not.toContain("No city was said");
+  });
+
+  test("a road that's named after its district is found without the city, but not another road", async () => {
+    const { hosts, near } = await setup();
+    hosts.files["kaohsiung-trash-collection-points"] = rows("kaohsiung", [{ district: "鼓山區", place: "鼓山一路20號" }, { district: "鼓山區", place: "臨海二路23號" }, { district: "新興區", place: "中山一路5號" }]);
+    expect(await near("鼓山一路")).toMatch(/No city was said, so this is "鼓山一路" in "鼓山區", 高雄市\.[^]+\n\n"鼓山一路20號"/);
+    await expect(near("鼓山二路23號")).rejects.toThrow('"鼓山" is a district in 高雄市, but this can be a place somewhere else.');
+    await expect(near("中山一路5號")).rejects.toThrow('"中山" is a district in 台北市 and 基隆市, but');
   });
 
   test("one city that can't be had doesn't hide the others", async () => {
@@ -192,5 +255,11 @@ describe("Taipei's sites and bins", () => {
     await expect(answers.dropoff({ what: "sites", place: "新北市板橋區範例路" })).rejects.toThrow("isn't in Taipei");
     await expect(answers.dropoff({ what: "sites" })).rejects.toThrow("Give a place in Taipei");
     await expect(answers.dropoff({ what: "sites", place: "無此路" })).rejects.toThrow("wasn't found in Taipei");
+    await expect(answers.dropoff({ what: "sites", place: "台北市" })).rejects.toThrow("Give a road or a district in Taipei");
+  });
+
+  test("distances from another address than the one asked for say so", async () => {
+    const { answers } = await setup();
+    expect(await answers.dropoff({ what: "sites", place: "士林區範例北路一段12號" })).toContain('Distances are from the truck stop "範例北路1段8號前", "士林區". Nothing in the data is written like "士林區範例北路一段12號", so check that it\'s the right place.\n\n');
   });
 });

@@ -4,7 +4,7 @@ import type { File, Files, Kind as FileKind } from "./data/files.ts";
 import { BINS, openNow, SITES } from "./dropoff.ts";
 import { isLive, keyOf, type Live, type LiveCity, MOST_AGE_MS, stopAt, type Truck } from "./live.ts";
 import { about, and, header, PLAN, quote, sayMetres, sayTime, sayTruck, visit } from "./report.ts";
-import { type Asked, find, metres, numbersApart, parse, type Position, searchable } from "./stops/find.ts";
+import { type Asked, find, type Found, metres, numbersApart, parse, type Position, searchable } from "./stops/find.ts";
 import { type Kind, KINDS, readStops, type Stop } from "./stops/read.ts";
 import { kindsOn } from "./stops/schedule.ts";
 import { plain } from "./stops/text.ts";
@@ -43,6 +43,8 @@ interface Spot {
   city: CityId;
   stops: Stop[];
   metres?: number;
+  /** Its name only has what was asked for as a part */
+  maybe?: boolean;
 }
 
 const names = (cities: readonly CityId[]): string => and(cities.map((c) => CITIES[c].name));
@@ -64,10 +66,15 @@ export class Answers {
     if (!spots.length) return [header(now), first].join("\n\n");
     const shown = spots.slice(0, limit);
     const trucks = await this.trucksFor(shown, files, kinds, now);
-    const blocks = shown.map(({ city, stops, metres: far }) => {
+    const titles = shown.map(({ city, stops, metres: far, maybe }) => {
       const [{ place, district, village }] = stops as [Stop];
-      const title = `${quote(place)}, ${CITIES[city].name} ${quote([district, village].filter(Boolean).join(" "))}${far === undefined ? "" : `, ${sayMetres(far)} away`}`;
-      return [title, ...stops.flatMap((s) => [`- ${visit(s, now, kinds)}`, ...(trucks.lines.get(s) ?? [])])].join("\n");
+      return `${quote(place)}, ${CITIES[city].name} ${quote([district, village].filter(Boolean).join(" "))}${far === undefined ? "" : `, ${sayMetres(far)} away`}${maybe ? ", maybe another place with a similar name" : ""}`;
+    });
+    const blocks = shown.map(({ stops }, i) => {
+      const [{ lat, lng }] = stops as [Stop];
+      // Two places can have one name, also in one village
+      const where = titles.filter((t) => t === titles[i]).length > 1 && !Number.isNaN(lat) ? `, at ${lat.toFixed(5)}, ${lng.toFixed(5)}` : "";
+      return [`${titles[i]}${where}`, ...stops.flatMap((s) => [`- ${visit(s, now, kinds)}`, ...(trucks.lines.get(s) ?? [])])].join("\n");
     });
     const rest = spots.length > limit ? `${count(spots.length - limit, "more place")} not shown. ${more}` : "";
     const cities = [...new Set(shown.map((s) => s.city))];
@@ -78,23 +85,27 @@ export class Answers {
   private async named({ place = "", city }: Where, kinds: readonly Kind[]) {
     const asked = parse(place, city);
     const [only, ...others] = asked.cities;
-    if (!only) throw new Tell(asked.text ? `Which city or county is ${quote(place.slice(0, 60))} in? Say it with \`city\`, or write it in front of the place.` : "Give a place, or latitude and longitude.");
+    const like = asked.guess ? ` ${quote(asked.district!.slice(0, -1))} is a district in ${names(asked.cities)}, but this can be a place somewhere else.` : "";
+    const where = new Tell(asked.text ? `Which city or county is ${quote(place.slice(0, 60))} in?${like} Say it with \`city\`, or write it in front of the place.` : "Give a place, or latitude and longitude.");
+    if (!only || (asked.guess && others.length)) throw where;
     if (others.length) throw new Tell(`That can be in ${names(asked.cities)}. Which one is meant? Say it with \`city\`.`);
     if (!asked.words.length) throw new Tell(`That's all of ${quote(asked.district ?? CITIES[only].name)}. Give a road, a lane or a village (里) too.`);
     const file = await this.files.get(stopsOf(only));
     const files = new Map([[only, file]]);
     const { stops, texts } = file.value;
-    const found = this.has(asked, stops) ? find(stops, texts, asked) : { at: [] };
+    const found: Found = this.has(asked, stops) ? find(stops, texts, asked) : { at: [] };
+    if (asked.guess && (found.instead !== undefined || !found.at.length)) throw where;
     const right = found.at.filter((i) => kinds.some((k) => stops[i]!.days[KINDS.indexOf(k)]));
     if (!found.at.length || !right.length) return { spots: [], files, first: `${this.nothing(only, asked, stops)}${found.at.length ? ` The stops there have no days for ${and(kinds)}.` : ""}\n\n${about(only, file)}`, more: "" };
 
     const apart = numbersApart(asked);
-    const order = (i: number): number => apart?.(texts[i]!) ?? 0;
+    const maybe = (i: number): boolean => !!found.maybe?.has(i);
+    const order = (i: number): number => (maybe(i) && !found.instead ? Infinity : (apart?.(texts[i]!) ?? 0));
     // Infinity minus itself is no number
-    right.sort((a, b) => (order(a) === order(b) ? stops[a]!.at - stops[b]!.at : order(a) - order(b)));
+    right.sort((a, b) => (order(a) === order(b) ? Number(maybe(a)) - Number(maybe(b)) || stops[a]!.at - stops[b]!.at : order(a) - order(b)));
     const nearest = apart && right.some((i) => Number.isFinite(order(i)));
-    const spots = together(right.map((i) => ({ city: only, stop: stops[i]! })));
-    const first = [found.instead && `Nothing in the data is written like ${quote(place.slice(0, 60))}. These were found with ${quote(found.instead)}, so check that it's the right place.`, nearest && found.instead && "The nearest house numbers come first."].filter(Boolean).join(" ");
+    const spots = together(right.map((i) => ({ city: only, stop: stops[i]!, maybe: maybe(i) })));
+    const first = [asked.guess && `No city was said, so this is ${quote(place.slice(0, 60))} in ${quote(asked.district!)}, ${CITIES[only].name}. If another is meant, say the city with \`city\`.`, found.instead && `Nothing in the data is written like ${quote(place.slice(0, 60))}. These were found with ${quote(found.instead)}, so check that it's the right place.`, nearest && found.instead && "The nearest house numbers come first."].filter(Boolean).join(" ");
     return { spots, files, first, more: "Add a house number or a lane to see fewer, or ask for more places." };
   }
 
@@ -107,11 +118,11 @@ export class Answers {
   }
 
   /** The places around a position */
-  private async around({ place, city, latitude: lat, longitude: lng }: Where, radius: number, kinds: readonly Kind[]) {
+  private async around({ city, latitude: lat, longitude: lng }: Where, radius: number, kinds: readonly Kind[]) {
     if (lat === undefined || lng === undefined) throw new Tell("A position needs both latitude and longitude.");
     const here = { lat, lng };
-    const said = city ?? (place ? parse(place).cities.at(0) : undefined);
-    const cities = said ? [said] : citiesAt(lat, lng, NEAREST);
+    // Not from the words: 中山區 is in two cities, and 永安市場 isn't in 永安區
+    const cities = city ? [city] : citiesAt(lat, lng, NEAREST);
     if (!cities.length) throw new Tell(`${lat}, ${lng} isn't near any stop in Taiwan. Check that latitude and longitude aren't the wrong way round.`);
     const files = new Map<CityId, File<CityStops>>();
     const all: { city: CityId; stop: Stop; metres: number }[] = [];
@@ -265,13 +276,15 @@ export class Answers {
     const asked = parse(place, "taipei");
     if (asked.cities[0] !== "taipei") throw new Tell(`${quote(place.slice(0, 60))} isn't in Taipei. Only Taipei has this data.`);
     if (!asked.words.length && asked.district) return { district: asked.district, said: ` in ${quote(asked.district)}` };
+    if (!asked.words.length) throw new Tell("Give a road or a district in Taipei, or latitude and longitude.");
     const { value } = await this.files.get(stopsOf("taipei"));
     const apart = numbersApart(asked);
-    const order = (i: number): number => apart?.(value.texts[i]!) ?? 0;
-    const found = find(value.stops, value.texts, asked).at.filter((i) => !Number.isNaN(value.stops[i]!.lat)).sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)));
+    const { at, instead, maybe } = find(value.stops, value.texts, asked);
+    const order = (i: number): number => (maybe?.has(i) ? Infinity : (apart?.(value.texts[i]!) ?? 0));
+    const found = at.filter((i) => !Number.isNaN(value.stops[i]!.lat)).sort((a, b) => (order(a) === order(b) ? 0 : order(a) - order(b)));
     const stop = value.stops[found[0] ?? -1];
     if (!stop) throw new Tell(`${quote(place.slice(0, 60))} wasn't found in Taipei. Give a road in Chinese, a district, or coordinates.`);
-    return { from: stop, said: `, the nearest first. Distances are from the truck stop ${quote(stop.place)}, ${quote(stop.district)}` };
+    return { from: stop, said: `, the nearest first. Distances are from the truck stop ${quote(stop.place)}, ${quote(stop.district)}${instead ? `. Nothing in the data is written like ${quote(place.slice(0, 60))}, so check that it's the right place` : ""}` };
   }
 }
 
@@ -282,15 +295,25 @@ function most(all: string[]): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
 }
 
+/** Two stops of one name this close are one place. Further away it's another one: many villages have a 活動中心 */
+const ONE_PLACE = 100;
+const samePlace = (a: Stop, b: Stop): boolean => (Number.isNaN(a.lat) || Number.isNaN(b.lat) ? a.village === b.village : metres(a, b) <= ONE_PLACE);
+
 /** The visits to one place side by side, the earliest first */
-function together(all: { city: CityId; stop: Stop; metres?: number }[]): Spot[] {
-  const spots = new Map<string, Spot>();
-  for (const { city, stop, metres: far } of all) {
-    const key = `${city} ${stop.district} ${stop.place}`;
-    const had = spots.get(key);
+function together(all: { city: CityId; stop: Stop; metres?: number; maybe?: boolean }[]): Spot[] {
+  const spots: Spot[] = [];
+  const named = new Map<string, Spot[]>();
+  for (const { stop, ...more } of all) {
+    const key = `${more.city} ${stop.district} ${stop.place}`;
+    const same = named.get(key) ?? [];
+    const had = same.find((s) => samePlace(s.stops[0]!, stop));
     if (had) had.stops.push(stop);
-    else spots.set(key, { city, stops: [stop], ...(far !== undefined && { metres: far }) });
+    else {
+      const spot = { ...more, stops: [stop] };
+      spots.push(spot);
+      named.set(key, [...same, spot]);
+    }
   }
-  for (const spot of spots.values()) spot.stops.sort((a, b) => a.at - b.at);
-  return [...spots.values()];
+  for (const spot of spots) spot.stops.sort((a, b) => a.at - b.at);
+  return spots;
 }
