@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.4.0...tw-garbage-mcp-app-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* on a computer, a refusal counts as soon as it begins, also when the rest is lost ([#11](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/11)) ([26c45f2](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/26c45f20f4c2eca50565054bbec477b282b877ae))
+
 ## [0.4.0](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.3.1...tw-garbage-mcp-app-v0.4.0) (2026-12-25)
 
 
