@@ -203,6 +203,22 @@ describe("a route", () => {
     expect(await answers.route({ city: "taichung", route: "900-XX", day: "Sun" })).toContain("on Sun 27 Dec: no collection on that day.");
   });
 
+  test("after midnight, last night's round while it's still out", async () => {
+    const { clock, answers } = await setup("2026-12-23T00:05");
+    const route = (more: { day?: "Wed" | "Thu"; after?: string } = {}) => answers.route({ city: "taipei", route: "範例-2 第3車", ...more });
+    // Wednesday has no collection, but Tuesday's truck comes at 24:11
+    expect(await route()).toMatch(/last night's round, which is still out, Tue 22 Dec: 2 stops\.\n\nCollected: .+\n\n23:50-00:10 "樣品路113號前"\n00:11-00:13 after midnight "樣品路16號對面"\n/);
+    expect(await route({ after: "00:10" })).toMatch(/2 stops, 1 of them from 00:10 on\.\n\n.+\n\n00:11-00:13 after midnight "樣品路16號對面"\n/);
+    expect(await route({ day: "Wed" })).toContain("on Wed 23 Dec: no collection on that day.");
+    clock.now += 9 * 60_000;
+    expect(await route()).toContain("today, Wed 23 Dec: no collection on that day.");
+    // On Saturday there's another round in the evening
+    clock.now = Date.parse("2026-12-26T00:12:00+08:00");
+    expect(await route()).toContain('still out, Fri 25 Dec: 2 stops. For the next one, ask with day "Sat".');
+    clock.now += 2 * 60_000;
+    expect(await route()).toContain("today, Sat 26 Dec: 2 stops.");
+  });
+
   test("what differs from the rest is said at the stop, and a time that can't be right is left out", async () => {
     const { answers } = await setup();
     expect(await answers.route({ city: "taichung", route: "900-XX", day: "Mon" })).toContain('Collected, where nothing else is said: garbage and recycling.\n\n15:25 "範例路一段143號"\n15:35 "範例路一段81號"\n19:05-19:10 "樣品路二段9號" (garbage)');

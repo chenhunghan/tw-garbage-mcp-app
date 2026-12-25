@@ -9,7 +9,7 @@ import { type Kind, KINDS, readStops, type Stop } from "./stops/read.ts";
 import { kindsOn } from "./stops/schedule.ts";
 import { plain } from "./stops/text.ts";
 import { Tell } from "./tell.ts";
-import { clock, inTaiwan, sayDay, sayMoment, weekday } from "./when.ts";
+import { clock, DAY_MINUTES, inTaiwan, sayDay, sayMoment, weekday, weekdayName } from "./when.ts";
 
 export interface Where {
   place?: string;
@@ -188,7 +188,7 @@ export class Answers {
     const now = this.now();
     const today = inTaiwan(now);
     const n = DAYS.indexOf(named);
-    const day = n < 2 ? today.day + n : today.day + ((n - 2 - weekday(today.day) + 7) % 7);
+    const asked = n < 2 ? today.day + n : today.day + ((n - 2 - weekday(today.day) + 7) % 7);
     const wanted = plain(route);
     const inside = district ? stops.filter((s) => plain(s.district) === plain(district)) : stops;
     const routes = [...new Set(inside.map((s) => s.route))];
@@ -200,11 +200,15 @@ export class Answers {
 
     const all = stops.filter((s) => s.route === name);
     const odd = all.filter((s) => s.odd);
+    // After midnight last night's round can still be out
+    const night = named === "today" && this.round(stops, name, asked - 1).some((s) => (s.until ?? s.at) - DAY_MINUTES >= today.minutes) ? DAY_MINUTES : 0;
+    const day = night ? asked - 1 : asked;
     const whole = this.round(stops, name, day);
-    const from = after === undefined ? 0 : Number(after.slice(0, 2)) * 60 + Number(after.slice(3));
+    const [hours, minutes] = (after ?? "00:00").split(":").map(Number) as [number, number];
+    const from = after === undefined ? 0 : hours * 60 + minutes + (hours < 6 ? night : 0);
     const round = whole.filter((s) => s.at >= from);
     const shown = round.slice(0, MOST_STOPS);
-    const title = `Route ${quote(name)}, ${CITIES[city].name} ${[...new Set(all.map((s) => quote(s.district)))].slice(0, 6).join(", ")}, ${named === "today" || named === "tomorrow" ? `${named}, ` : "on "}${sayDay(day)}: ${whole.length ? count(whole.length, "stop") : "no collection on that day"}${after !== undefined && whole.length ? `, ${round.length} of them from ${after} on` : ""}.`;
+    const title = `Route ${quote(name)}, ${CITIES[city].name} ${[...new Set(all.map((s) => quote(s.district)))].slice(0, 6).join(", ")}, ${night ? "last night's round, which is still out, " : named === "today" || named === "tomorrow" ? `${named}, ` : "on "}${sayDay(day)}: ${whole.length ? count(whole.length, "stop") : "no collection on that day"}${after !== undefined && whole.length ? `, ${round.length} of them from ${after} on` : ""}.${night && this.round(stops, name, asked).length ? ` For the next one, ask with day "${weekdayName(weekday(asked))}".` : ""}`;
     // What most stops have is said once
     const kindsAt = (s: Stop) => and(kindsOn(s, weekday(day)));
     const usual = most(shown.map(kindsAt));
@@ -217,7 +221,7 @@ export class Answers {
         throw err;
       });
       const truck = typeof trucks === "string" ? undefined : trucks.find((t) => t.key === keyOf(city, name) && now - t.at <= MOST_AGE_MS);
-      live = typeof trucks === "string" ? trucks : truck ? `Live: ${sayTruck(truck, now)}.${this.along(truck, whole, today.minutes)}` : "Live: its truck hasn't reported in the last 10 minutes.";
+      live = typeof trucks === "string" ? trucks : truck ? `Live: ${sayTruck(truck, now)}.${this.along(truck, whole, today.minutes + night)}` : "Live: its truck hasn't reported in the last 10 minutes.";
     }
     const gaps = odd.length ? `Left out, because their time in the data can't be right: ${odd.map((s) => quote(s.place)).join(", ")}.` : "";
     return [header(now), title, live, usual && `Collected${lines.some((l) => l.endsWith(")")) ? ", where nothing else is said" : ""}: ${usual}.`, lines.join("\n"), cut, gaps, PLAN, about(city, file, { live: true })].filter(Boolean).join("\n\n");
