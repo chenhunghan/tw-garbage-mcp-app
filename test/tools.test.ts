@@ -163,10 +163,25 @@ Data: 新北市's open data through garbage.yukai.dev, compared with the city's 
     await expect(near("中山一路5號")).rejects.toThrow('"中山" is a district in 台北市 and 基隆市, but');
   });
 
-  test("one city that can't be had doesn't hide the others", async () => {
+  test.each([
+    ["新北市", "new-taipei-trash-collection-points", { latitude: 25.095, longitude: 121.5251 }, "範例北路1段8號前"],
+    // Taipei's is asked for first
+    ["台北市", "trash-collection-points", { latitude: 25.02, longitude: 121.466 }, "範例路一段188巷口"],
+  ])("one city that can't be had doesn't hide the others: %s", async (name, file, where, place) => {
+    const { hosts, clock, answers } = await setup();
+    delete hosts.files[file];
+    for (let i = 0; i < 2; i++) {
+      expect(await answers.near(where)).toMatch(new RegExp(`${name} is missing here: The stops come from[^]+"${place}"`));
+      clock.now += 3_600_000;
+    }
+    // Whether it has a stop there isn't known
+    expect(await answers.near({ latitude: 24.97, longitude: 121.47 })).toMatch(new RegExp(`The data has no stop within 3 km of there \\((?![^)]*${name}).+\\)\\. ${name} is missing here`));
+  });
+
+  test("when no city around can be had, it isn't said that there's no stop", async () => {
     const { hosts, answers } = await setup();
-    delete hosts.files["new-taipei-trash-collection-points"];
-    expect(await answers.near({ latitude: 25.095, longitude: 121.5251 })).toMatch(/新北市 is missing here: The stops come from[^]+"範例北路1段8號前"/);
+    hosts.instead = () => "hang up";
+    expect(await answers.near({ latitude: 25.02, longitude: 121.466 })).toMatch(/Taiwan\.\n\n台北市 is missing here: The stops come from [^]+ It didn't answer\. Try again in a few minutes\. 新北市 is missing here/);
   });
 
   test("asks back when it isn't clear where", async () => {

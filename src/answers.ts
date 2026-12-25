@@ -146,7 +146,8 @@ export class Answers {
     all.sort((a, b) => a.metres - b.metres);
     const inside = all.filter((s) => s.metres <= radius);
     const spots = together(inside.length ? inside : all);
-    const first = inside.length ? "" : spots.length ? `No stop is within ${radius} m. This is the nearest.` : `The data has no stop within ${NEAREST / 1000} km of there (${names(cities)}).`;
+    const none = files.size ? `The data has no stop within ${NEAREST / 1000} km of there (${names([...files.keys()])}).` : "";
+    const first = inside.length ? "" : spots.length ? `No stop is within ${radius} m. This is the nearest.` : none;
     return { spots: inside.length ? spots : spots.slice(0, 1), files, first: [first, ...missing].filter(Boolean).join(" "), more: "Ask for more places, or a smaller radius." };
   }
 

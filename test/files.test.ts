@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { Files, type Kind, MOST_BYTES, MOST_FILES } from "../src/data/files.ts";
 import { send, USER_AGENT } from "../src/data/send.ts";
-import type { FakeHosts } from "./emulator/hosts.ts";
+import type { FakeHosts, Heard } from "./emulator/hosts.ts";
 import { fakeHosts, memory } from "./support/setup.ts";
 
 const HOUR = 3_600_000;
@@ -89,7 +89,8 @@ describe("a city's file", () => {
     const { hosts, clock, files } = await setup();
     // A cache on the way: the dates are new already, the file isn't
     hosts.dates["keelung"] = { updatedAt: "2026-12-24T01:59:00Z", checkedAt: "2026-12-24T01:59:00Z" };
-    expect((await files.get(kind("keelung"))).checked).toBe(clock.now);
+    // Nor is it said to have been compared today
+    expect((await files.get(kind("keelung"))).checked).toBe(Date.parse(hosts.modified));
     await files.get(kind("keelung"));
     expect(asked(hosts)).toEqual(["data-meta", "keelung"]);
     clock.now += 25 * HOUR;
@@ -98,10 +99,14 @@ describe("a city's file", () => {
     expect(asked(hosts)).toEqual(["data-meta", "keelung"]);
   });
 
-  test("without dates is good for a day", async () => {
+  test.each([
+    ["empty", () => undefined],
+    ["gone", (h: Heard) => (h.path === "/data-meta.json" ? { status: 404, body: "<!doctype html>" } : undefined)],
+  ])("without dates is good for a day: the list is %s", async (_, instead) => {
     const { hosts, clock, files } = await setup();
     hosts.dates = {};
-    expect(await files.get(kind("keelung"))).toEqual({ value: expect.any(Array), checked: clock.now });
+    hosts.instead = instead;
+    expect(await files.get(kind("keelung"))).toEqual({ value: expect.any(Array), checked: Date.parse(hosts.modified) });
     await files.get(kind("keelung"));
     clock.now += 25 * HOUR;
     await files.get(kind("keelung"));
@@ -140,6 +145,47 @@ describe("a host in trouble", () => {
     // And what another city's file needs isn't held back any more
     clock.now += 1000;
     expect((await files.get(kind("yilan"))).value).toHaveLength(3);
+  });
+
+  test("a city without a copy is asked for after a minute, also when another city has one", async () => {
+    const { hosts, clock, files } = await setup();
+    await files.get(kind("keelung"));
+    clock.now += 25 * HOUR;
+    hosts.instead = () => ({ status: 503 });
+    await expect(files.get(kind("yilan"))).rejects.toThrow("(status 503). Try again in a few minutes.");
+    // The one with a copy waits longer, and each is told its own time
+    expect((await files.get(kind("keelung"))).old).toContain("(status 503). It's asked again in an hour.");
+    hosts.instead = () => undefined;
+    asked(hosts);
+    clock.now += 61_000;
+    expect((await files.get(kind("keelung"))).old).toContain("asked again in an hour");
+    expect(asked(hosts)).toEqual([]);
+    expect((await files.get(kind("yilan"))).value).toHaveLength(3);
+  });
+
+  test.each([
+    ["is gone", undefined, "It doesn't have this file any more (status 404)."],
+    ["can't be read", '{"something":"else"}', "The file has changed in a way this program doesn't understand."],
+  ])("one file that %s is only that city's trouble", async (_, body, why) => {
+    const { hosts, clock, files } = await setup();
+    const name = "yilan-trash-collection-points";
+    const { [name]: good, ...others } = hosts.files;
+    hosts.files = { ...others, ...(body !== undefined && { [name]: body }) };
+    await expect(files.get(kind("yilan"))).rejects.toThrow(`${why} Try again in a few minutes.`);
+    expect((await files.get(kind("keelung"))).old).toBeUndefined();
+    // It's left alone for a minute, too
+    await expect(files.get(kind("yilan"))).rejects.toThrow(why);
+    expect(asked(hosts)).toEqual(["data-meta", "yilan", "keelung"]);
+    hosts.files[name] = good!;
+    clock.now += 61_000;
+    expect((await files.get(kind("yilan"))).value).toHaveLength(3);
+    // With a copy, for an hour
+    clock.now += 25 * HOUR;
+    hosts.files = others;
+    hosts.dates["yilan"] = { updatedAt: "2026-12-25T01:59:00Z", checkedAt: "2026-12-25T01:59:00Z" };
+    asked(hosts);
+    for (let i = 0; i < 2; i++) expect((await files.get(kind("yilan"))).old).toBe("The stops come from garbage.yukai.dev. It doesn't have this file any more (status 404). It's asked again in an hour.");
+    expect(asked(hosts)).toEqual(["data-meta", "yilan"]);
   });
 
   test.each([
