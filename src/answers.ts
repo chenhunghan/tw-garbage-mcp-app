@@ -252,9 +252,11 @@ export class Answers {
       if (had) had.districts.add(d);
       else routes.set(key, { route: name, districts: new Set([d]) });
     }
+    // Whole names only: 北 is in the address of every truck in 新北市
+    const inside = district ? CITIES[city].districts.map(plain).filter((d) => isDistrict(d, district) || plain(district).endsWith(d)) : [];
     const wanted = fresh.filter((t) => {
       const known = routes.get(t.key);
-      return (!district || plain(t.near).includes(plain(district)) || [...(known?.districts ?? [])].some((d) => isDistrict(d, district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
+      return (!district || inside.some((d) => plain(t.near).includes(d)) || [...(known?.districts ?? [])].some((d) => isDistrict(d, district))) && (!route || plain(`${known?.route ?? ""} ${t.plate}`).includes(plain(route)));
     });
     const lines = wanted.slice(0, MOST_TRUCKS).map((t) => {
       const known = routes.get(t.key);

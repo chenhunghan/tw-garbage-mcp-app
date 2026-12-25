@@ -340,6 +340,12 @@ describe("trucks of one district", () => {
     expect(await answers.trucks({ city: "new-taipei", district })).toContain("1 truck in 新北市 reported a position in the last 10 minutes");
   });
 
+  test("by the address it reported from, a truck is in the district that's written there, and in no other", async () => {
+    const { hosts, clock, answers } = await setup();
+    hosts.trucks[TAICHUNG] = [truckIn("taichung", { at: clock.now, car: "999-ZZ", lat: 24.18, lng: 120.69, near: "臺中市北屯區樣品路1號" })];
+    for (const district of ["北屯區", "北屯", "台中市北屯區"]) expect(await answers.trucks({ city: "taichung", district }), district).toContain("1 truck in 台中市");
+    for (const district of ["北", "北區", "屯區", "樣品"]) expect(await answers.trucks({ city: "taichung", district }), district).toContain("0 trucks in 台中市");
+  });
 
   test.each(["中區", "東區"])("a truck whose round goes through several is told for each: %s", async (district) => {
     const { hosts, clock, answers } = await setup("2026-12-24T15:30");
