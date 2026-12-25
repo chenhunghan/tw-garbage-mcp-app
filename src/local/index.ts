@@ -11,7 +11,7 @@ import { send } from "../data/send.ts";
 import { Live } from "../live.ts";
 import { createServer } from "../server.ts";
 import { Tell } from "../tell.ts";
-import { clear, locked, openFolder, openKept } from "./files.ts";
+import { clear, FILE, LOCK, locked, openFolder, openKept } from "./files.ts";
 
 const HELP = `${packageJson.name} ${packageJson.version}, not made by a city or by taiwan-garbage-truck-map
 
@@ -20,9 +20,6 @@ An assistant starts it without anything after its name. You can use:
 `;
 
 const say = (line: string): void => void process.stdout.write(`${line}\n`);
-
-const FILE = "data.sqlite";
-const LOCK = "fetch.lock";
 
 function runServer(): void {
   // Standard output belongs to MCP, and nothing is logged anywhere
@@ -42,8 +39,7 @@ async function main(command: string | undefined): Promise<void> {
       return runServer();
     case "reset": {
       const folder = openFolder();
-      // An assistant that's fetching would write it down afterwards
-      await locked(join(folder, LOCK), async () => clear(join(folder, FILE)));
+      await clear(folder);
       say(`Everything it kept is deleted from ${folder}.`);
       break;
     }

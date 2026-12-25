@@ -1,10 +1,9 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, test } from "vitest";
-import { openKept } from "../src/local/files.ts";
+import { clear, FILE, LOCK, locked, openKept } from "../src/local/files.ts";
 import { call, computer } from "./support/computer.ts";
-import { onDisk, until } from "./support/setup.ts";
+import { later, onDisk, temporaryFolder, until } from "./support/setup.ts";
 
 const ended = (child: { once(event: "exit", fn: (code: number | null) => void): unknown }) => new Promise<number | null>((done) => child.once("exit", done));
 const PLACE = "基隆市中山區範例路1號";
@@ -84,20 +83,18 @@ describe("the command", () => {
     expect(pc.hosts.asked).toEqual(["data-meta", "keelung", "data-meta", "yilan", "keelung"]);
   });
 
-  test("reset waits for an assistant that's fetching, so nothing is written after it", async () => {
-    const pc = await computer();
-    const client = await pc.assistant();
+  test("reset waits for a fetch, so nothing is written down after it", async () => {
+    const folder = temporaryFolder();
+    const { kept, close } = openKept(join(folder, FILE));
+    later(close);
     let answer = (): void => undefined;
-    pc.hosts.instead = ({ path }) => (path.includes("keelung") ? new Promise((done) => (answer = () => done(undefined))) : undefined);
-    const asked = call(client, "when", { place: PLACE });
-    await until("the file to be asked for", () => pc.hosts.asked.includes("keelung"));
-    const reset = pc.run(["reset"]);
-    // Long enough for a reset that doesn't wait
-    await Promise.race([reset, delay(1500)]);
+    const fetching = locked(join(folder, LOCK), () => new Promise<void>((done) => (answer = () => done(kept.put("file", 1)))));
+    // It starts at once: one that didn't wait would be over before the answer
+    const reset = clear(folder);
     answer();
-    expect(await asked).toContain("17:35-17:36");
-    expect(await reset).toMatchObject({ code: 0 });
-    expect(onDisk(pc.folder)).not.toContain("keelung");
+    expect(kept.get("file")).toBe(1);
+    await Promise.all([fetching, reset]);
+    expect(kept.get("file")).toBeUndefined();
   });
 
   test("an unknown word explains what there is, and touches nothing", async () => {

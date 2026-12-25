@@ -10,6 +10,9 @@ import { type Database, Kept } from "../kept.ts";
 import { Tell } from "../tell.ts";
 
 export const DIRECTORY_VARIABLE = "TW_GARBAGE_MCP_APP_DIR";
+export const FILE = "data.sqlite";
+/** Held while fetching */
+export const LOCK = "fetch.lock";
 
 /** Not imported at the top: older Node versions don't have it, and some that do print a warning when it loads. */
 function sqlite(): typeof import("node:sqlite") {
@@ -93,9 +96,12 @@ export function openKept(file = ":memory:", now?: () => number): { kept: Kept; d
 /**
  * Deletes everything that was fetched. The file itself stays, because an
  * assistant can have it open and couldn't fetch anything any more. Only a
- * damaged one goes.
+ * damaged one goes. One that's fetching would write it down afterwards, so
+ * that's waited for.
  */
-export function clear(file: string): void {
+export const clear = (folder: string): Promise<void> => locked(join(folder, LOCK), async () => empty(join(folder, FILE)));
+
+function empty(file: string): void {
   try {
     const { database, close } = openKept(file);
     try {
