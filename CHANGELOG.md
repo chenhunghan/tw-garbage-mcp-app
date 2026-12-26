@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.4.1...tw-garbage-mcp-app-v0.4.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **muse:** leave the list of tools to the server ([#13](https://github.com/chenhunghan/tw-garbage-mcp-app/issues/13)) ([3ac94f9](https://github.com/chenhunghan/tw-garbage-mcp-app/commit/3ac94f9220ae6ba9a10d421feb06d4965c047089))
+
 ## [0.4.1](https://github.com/chenhunghan/tw-garbage-mcp-app/compare/tw-garbage-mcp-app-v0.4.0...tw-garbage-mcp-app-v0.4.1) (2026-12-25)
 
 
