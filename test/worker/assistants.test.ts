@@ -143,6 +143,10 @@ describe("the same as on a person's own computer", () => {
       expect(text).toMatch(/holiday or a typhoon/);
       expect(text).not.toMatch(/(no|never|not in|don't .*) (a )?(routine|reminder|schedule|summar)|just asked|only when (they|the person|the user) asks?/i);
     }
+    const { tools } = await (await here.assistant()).listTools();
+    // The server gives the list of tools: one in the guide misses what an update adds, and so does an allow-list
+    expect(tools.filter(({ name }) => guide.includes(name))).toEqual([]);
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(?:these|it|them|all|the)\b|allowed for good/i);
     expect(guide).toMatch(/pause the reminder/);
     expect(guide.split("## Check")[1]).toMatch(/offer .*reminder/);
   });

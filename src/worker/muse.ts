@@ -23,7 +23,9 @@ Then give the user the sign-in link. They enter the PIN of their server on its o
 
 ## Use it
 
-Allow all the tools. They only read public data, and nothing can change.
+Ask the server for its tools: this file doesn't name them, because updates add and change them. Each tool's description and annotations say what it does and whether it only reads.
+
+They only read public data, and nothing can change.
 
 ## Be proactive
 
@@ -32,7 +34,7 @@ Use the tools on your own initiative, without asking first. Once you know the us
 - Before the truck comes, on the days it comes.
 - The evening before a day that takes recycling or food scraps.
 
-Ask \`garbage_when\` again on the day itself: the city's file may be newer, and in New Taipei and Taichung the answer says where the truck is when it's due. Live positions are worth asking for every few minutes at most.
+Ask again on the day itself: the city's file may be newer, and in New Taipei and Taichung the answer says where the truck is when it's due. Live positions are worth asking for every few minutes at most.
 
 The times are the plan, and the server doesn't know about changes. Around a holiday or a typhoon, tell the user that the truck may not come as planned and that the city announces it.
 
@@ -40,5 +42,5 @@ If an answer says that the website with the data turned the server away or can't
 
 ## Check
 
-Run \`garbage_when\` with a place that the user gives, and tell them in a sentence when the truck comes. Then offer one reminder, such as a quarter of an hour before it.
+Ask the user for a place, look up when the truck comes there, and tell them in a sentence. Then offer one reminder, such as a quarter of an hour before it.
 `;
